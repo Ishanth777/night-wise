@@ -22,6 +22,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _locating = false;
   bool _finding = false;
+  bool _pickingStartOnMap = false;
   String? _error;
 
   @override
@@ -43,17 +44,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _acquireLocation() async {
     setState(() {
       _locating = true;
+      _pickingStartOnMap = false;
       _error = null;
     });
     final position = await ref.read(locationServiceProvider).current();
     if (!mounted) return;
     setState(() => _locating = false);
     if (position == null) {
-      _setError('Location unavailable. Allow access in your browser, or start from the map centre.');
+      _setError(
+          'Location unavailable. Allow access in your browser, or start from the map centre.');
       return;
     }
     if (!AppConfig.inServiceArea(position.lat, position.lng)) {
-      _setError('You are outside the Bengaluru service area. NightWise is Bengaluru-only for now.');
+      _setError(
+          'You are outside the Bengaluru service area. NightWise is Bengaluru-only for now.');
       return;
     }
     ref.read(originProvider.notifier).state = position;
@@ -73,8 +77,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _setDestination(PlaceResult place) {
-    setState(() => _error = null);
+    setState(() {
+      _pickingStartOnMap = false;
+      _error = null;
+    });
     ref.read(destinationProvider.notifier).state = place;
+  }
+
+  /// On phones the bottom planner occupies the lower part of the map. Keep a
+  /// selected destination above that panel, like a navigation app, instead of
+  /// centring the pin behind it.
+  LatLngPoint _mapCenter(
+    LatLngPoint start,
+    PlaceResult? destination,
+    bool compact,
+  ) {
+    if (!compact || destination == null) return destination?.point ?? start;
+    return LatLngPoint(destination.lat - 0.0035, destination.lng);
   }
 
   void _swapEndpoints() {
@@ -106,7 +125,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             Row(
               children: [
-                const Expanded(child: Text('Set start point', style: NwText.h2)),
+                const Expanded(
+                    child: Text('Set start point', style: NwText.h2)),
                 NwIconButton(
                   icon: Icons.close_rounded,
                   onPressed: () => Navigator.of(sheetContext).pop(),
@@ -132,7 +152,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _SheetOption(
               icon: Icons.location_city_outlined,
               title: 'Bengaluru map centre',
-              subtitle: 'MG Road area · ${kDefaultCenter.lat.toStringAsFixed(4)}, '
+              subtitle:
+                  'MG Road area · ${kDefaultCenter.lat.toStringAsFixed(4)}, '
                   '${kDefaultCenter.lng.toStringAsFixed(4)}',
               onTap: () => Navigator.of(sheetContext).pop('centre'),
             ),
@@ -145,7 +166,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const SizedBox(height: 10),
             const NwDataNote(
-              text: 'NightWise is Bengaluru-only. Points outside the mapped area '
+              text:
+                  'NightWise is Bengaluru-only. Points outside the mapped area '
                   'are rejected rather than approximated.',
             ),
           ],
@@ -158,9 +180,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         await _acquireLocation();
       case 'centre':
         ref.read(originProvider.notifier).state = kDefaultCenter;
+        setState(() => _pickingStartOnMap = false);
         _snack('Start point set to the Bengaluru map centre.');
       case 'map':
-        _snack('Tap the map to drop your start point.');
+        setState(() => _pickingStartOnMap = true);
+        _snack('Tap the map to set your start point.');
     }
   }
 
@@ -179,7 +203,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             Row(
               children: [
-                const Expanded(child: Text('When are you leaving?', style: NwText.h2)),
+                const Expanded(
+                    child: Text('When are you leaving?', style: NwText.h2)),
                 NwIconButton(
                   icon: Icons.close_rounded,
                   onPressed: () => Navigator.of(sheetContext).pop(),
@@ -212,7 +237,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             .inMinutes
                             .abs() <
                         2,
-                    onTap: () => Navigator.of(sheetContext).pop('quick:${option.$2}'),
+                    onTap: () =>
+                        Navigator.of(sheetContext).pop('quick:${option.$2}'),
                   ),
               ],
             ),
@@ -235,7 +261,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         helpText: 'When are you leaving?',
       );
       if (picked == null || !mounted) return;
-      var candidate = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
+      var candidate =
+          DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
       if (candidate.isBefore(now.subtract(const Duration(minutes: 1)))) {
         candidate = candidate.add(const Duration(days: 1));
       }
@@ -243,7 +270,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
     final minutes = int.parse(choice.split(':')[1]);
-    ref.read(departureTimeProvider.notifier).state = now.add(Duration(minutes: minutes));
+    ref.read(departureTimeProvider.notifier).state =
+        now.add(Duration(minutes: minutes));
   }
 
   void _findRoutes() {
@@ -259,7 +287,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
     if (origin == destination.point) {
-      _setError('Start and destination are the same point. Pick another destination.');
+      _setError(
+          'Start and destination are the same point. Pick another destination.');
       return;
     }
     final departure = ref.read(departureTimeProvider);
@@ -267,7 +296,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? departure
         : DateTime.now().add(const Duration(minutes: 5));
     ref.read(departureTimeProvider.notifier).state = normalized;
-    ref.read(recommendationRequestProvider.notifier).state = RecommendationRequest(
+    ref.read(recommendationRequestProvider.notifier).state =
+        RecommendationRequest(
       origin: origin,
       destination: destination.point,
       mode: ref.read(modeProvider),
@@ -298,7 +328,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             Row(
               children: [
-                const Expanded(child: Text('How NightWise ranks routes', style: NwText.h2)),
+                const Expanded(
+                    child:
+                        Text('How NightWise ranks routes', style: NwText.h2)),
                 NwIconButton(
                   icon: Icons.close_rounded,
                   onPressed: () => Navigator.of(sheetContext).pop(),
@@ -311,30 +343,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const _HowRow(
               icon: Icons.lightbulb_outline,
               title: 'Street lighting',
-              body: 'Uses OpenStreetMap lighting tags and road-class priors. No verified '
-                  'lamp-post dataset exists for Bengaluru yet, so this signal is '
-                  'lower-confidence and labelled as such.',
+              body:
+                  'Uses BBMP lamp-location inventory where available, OpenStreetMap '
+                  'lighting tags and road-class priors. Lamp operation is not yet '
+                  'field-verified, so this signal is labelled lower-confidence.',
             ),
             const _HowRow(
               icon: Icons.storefront_outlined,
               title: 'Open businesses',
-              body: 'Counts shops and services whose real recorded opening hours cover '
+              body:
+                  'Counts shops and services whose real recorded opening hours cover '
                   'your departure time. Unknown hours are never treated as closed.',
             ),
             const _HowRow(
               icon: Icons.directions_walk,
               title: 'Footfall & activity',
-              body: 'Estimated from nearby places and road class, not live crowd data.',
+              body:
+                  'Estimated from nearby places and road class, not live crowd data.',
             ),
             const _HowRow(
               icon: Icons.forum_outlined,
               title: 'Community reports',
-              body: 'Only moderator-published reports influence scores. Reports are never '
+              body:
+                  'Only moderator-published reports influence scores. Reports are never '
                   'published automatically from a single submission.',
             ),
             const SizedBox(height: 8),
             const NwDataNote(
-              text: 'Missing data lowers confidence; it is never replaced with a '
+              text:
+                  'Missing data lowers confidence; it is never replaced with a '
                   'fabricated value. Scores are environmental estimates, not guarantees '
                   'of personal safety.',
               icon: Icons.info_outline,
@@ -363,11 +400,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           Positioned.fill(
             child: NightMap(
-              center: destination?.point ?? start,
+              center: _mapCenter(start, destination, compact),
               zoom: 14.2,
               origin: start,
               destination: destination?.point,
               onTap: (point) {
+                if (_pickingStartOnMap) {
+                  ref.read(originProvider.notifier).state = point;
+                  setState(() => _pickingStartOnMap = false);
+                  _snack('Start point set to the dropped pin.');
+                  return;
+                }
                 _setDestination(PlaceResult(
                   id: 'pin_${point.lat}_${point.lng}',
                   name: 'Dropped pin',
@@ -379,35 +422,90 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          // Top chrome
-          SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 0),
-              child: Row(
-                children: [
-                  _BrandCapsule(onInfo: _showHowItWorks),
-                  const Spacer(),
-                  NwIconButton(
-                    icon: Icons.my_location_rounded,
-                    tooltip: 'Use my location',
-                    busy: _locating,
-                    onPressed: _acquireLocation,
+          if (_pickingStartOnMap)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 76, 14, 0),
+                  child: Material(
+                    color: NwColors.ink,
+                    borderRadius: BorderRadius.circular(NwRadii.chip),
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                          left: 14, top: 8, right: 6, bottom: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.touch_app_outlined,
+                              color: NwColors.onDark, size: 18),
+                          const SizedBox(width: 8),
+                          const Text('Tap the map to set your start',
+                              style: TextStyle(color: NwColors.onDark)),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Cancel map selection',
+                            onPressed: () =>
+                                setState(() => _pickingStartOnMap = false),
+                            icon: const Icon(Icons.close_rounded,
+                                color: NwColors.onDark, size: 18),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  NwIconButton(
-                    icon: Icons.sos_outlined,
-                    tooltip: 'Emergency',
-                    dark: true,
-                    filledColor: NwColors.ink,
-                    onPressed: () => context.push('/emergency', extra: start),
-                  ),
-                  const SizedBox(width: 8),
-                  NwIconButton(
-                    icon: Icons.person_outline_rounded,
-                    tooltip: 'Profile',
-                    onPressed: () => context.push('/profile'),
-                  ),
-                ],
+                ),
+              ),
+            ),
+
+          // Top chrome must be explicitly positioned: an unpositioned Stack
+          // child may be laid out around the map's platform view on Android.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding:
+                    EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 0),
+                child: Row(
+                  children: [
+                    // Preserve full-size action tap targets and let decorative
+                    // branding scale down first on narrow phones.
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: _BrandCapsule(onInfo: _showHowItWorks),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    NwIconButton(
+                      icon: Icons.my_location_rounded,
+                      tooltip: 'Use my location',
+                      busy: _locating,
+                      onPressed: _acquireLocation,
+                    ),
+                    const SizedBox(width: 8),
+                    NwIconButton(
+                      icon: Icons.sos_outlined,
+                      tooltip: 'Emergency',
+                      dark: true,
+                      filledColor: NwColors.ink,
+                      onPressed: () => context.push('/emergency', extra: start),
+                    ),
+                    const SizedBox(width: 8),
+                    NwIconButton(
+                      icon: Icons.person_outline_rounded,
+                      tooltip: 'Profile',
+                      onPressed: () => context.push('/profile'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -445,52 +543,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onDestination: () => context.push('/search').then((_) {
                   if (mounted) setState(() => _error = null);
                 }),
-                onClearDestination: () => ref.read(destinationProvider.notifier).state = null,
+                onClearDestination: () =>
+                    ref.read(destinationProvider.notifier).state = null,
                 onSwap: _swapEndpoints,
-                onMode: (value) => ref.read(modeProvider.notifier).state = value,
-                onVehicle: (value) => ref.read(vehicleTypeProvider.notifier).state = value,
-                onSlider: (value) => ref.read(safetySliderProvider.notifier).state = value,
+                onMode: (value) =>
+                    ref.read(modeProvider.notifier).state = value,
+                onVehicle: (value) =>
+                    ref.read(vehicleTypeProvider.notifier).state = value,
+                onSlider: (value) =>
+                    ref.read(safetySliderProvider.notifier).state = value,
                 onTime: _pickDeparture,
                 onFind: _findRoutes,
                 onInfo: _showHowItWorks,
               ),
             )
           else
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-                ),
+            DraggableScrollableSheet(
+              // Start as a compact, Google-Maps-style route card. The map and
+              // destination pin remain the primary view; drag up for options.
+              initialChildSize: 0.30,
+              minChildSize: 0.22,
+              maxChildSize: 0.88,
+              snap: true,
+              snapSizes: const [0.22, 0.30, 0.58, 0.88],
+              builder: (context, scrollController) => NwSheet(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
+                expand: true,
                 child: SingleChildScrollView(
-                  child: NwSheet(
-                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
-                    child: _PlannerContent(
-                      origin: origin,
-                      destination: destination,
-                      start: start,
-                      mode: mode,
-                      vehicleType: vehicleType,
-                      slider: slider,
-                      departure: departure,
-                      error: _error,
-                      finding: _finding,
-                      onStart: _openStartSheet,
-                      onDestination: () => context.push('/search').then((_) {
-                        if (mounted) setState(() => _error = null);
-                      }),
-                      onClearDestination: () =>
-                          ref.read(destinationProvider.notifier).state = null,
-                      onSwap: _swapEndpoints,
-                      onMode: (value) => ref.read(modeProvider.notifier).state = value,
-                      onVehicle: (value) =>
-                          ref.read(vehicleTypeProvider.notifier).state = value,
-                      onSlider: (value) => ref.read(safetySliderProvider.notifier).state = value,
-                      onTime: _pickDeparture,
-                      onFind: _findRoutes,
-                      onInfo: _showHowItWorks,
-                      dense: true,
-                    ),
+                  controller: scrollController,
+                  child: _PlannerContent(
+                    origin: origin,
+                    destination: destination,
+                    start: start,
+                    mode: mode,
+                    vehicleType: vehicleType,
+                    slider: slider,
+                    departure: departure,
+                    error: _error,
+                    finding: _finding,
+                    onStart: _openStartSheet,
+                    onDestination: () => context.push('/search').then((_) {
+                      if (mounted) setState(() => _error = null);
+                    }),
+                    onClearDestination: () =>
+                        ref.read(destinationProvider.notifier).state = null,
+                    onSwap: _swapEndpoints,
+                    onMode: (value) =>
+                        ref.read(modeProvider.notifier).state = value,
+                    onVehicle: (value) =>
+                        ref.read(vehicleTypeProvider.notifier).state = value,
+                    onSlider: (value) =>
+                        ref.read(safetySliderProvider.notifier).state = value,
+                    onTime: _pickDeparture,
+                    onFind: _findRoutes,
+                    onInfo: _showHowItWorks,
+                    dense: true,
                   ),
                 ),
               ),
@@ -736,48 +843,62 @@ class _PlannerContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text('NIGHT PLAN', style: NwText.eyebrow),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 4,
-                        height: 4,
-                        decoration: const BoxDecoration(
-                          color: NwColors.accentDeep,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'BENGALURU',
-                        style: NwText.eyebrow.copyWith(color: NwColors.textMuted),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Where are you\nheading tonight?',
-                    style: dense ? NwText.h1.copyWith(fontSize: 24) : NwText.h1,
-                  ),
-                ],
+        if (dense)
+          Row(
+            children: [
+              const Icon(Icons.route_rounded, size: 18, color: NwColors.ink),
+              const SizedBox(width: 8),
+              const Expanded(
+                  child: Text('Plan a safer route', style: NwText.h2)),
+              NwIconButton(
+                icon: Icons.info_outline_rounded,
+                tooltip: 'How scoring works',
+                size: 36,
+                onPressed: onInfo,
               ),
-            ),
-            NwIconButton(
-              icon: Icons.info_outline_rounded,
-              tooltip: 'How scoring works',
-              size: 38,
-              onPressed: onInfo,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
+            ],
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text('NIGHT PLAN', style: NwText.eyebrow),
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: const BoxDecoration(
+                            color: NwColors.accentDeep,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'BENGALURU',
+                          style: NwText.eyebrow
+                              .copyWith(color: NwColors.textMuted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Where are you\nheading tonight?', style: NwText.h1),
+                  ],
+                ),
+              ),
+              NwIconButton(
+                icon: Icons.info_outline_rounded,
+                tooltip: 'How scoring works',
+                size: 38,
+                onPressed: onInfo,
+              ),
+            ],
+          ),
+        SizedBox(height: dense ? 8 : 16),
 
         // Origin / destination card
         Container(
@@ -814,9 +935,11 @@ class _PlannerContent extends StatelessWidget {
                         padding: const EdgeInsets.all(4),
                         child: Row(
                           children: [
-                            Icon(Icons.swap_vert_rounded, size: 15, color: NwColors.textMuted),
+                            Icon(Icons.swap_vert_rounded,
+                                size: 15, color: NwColors.textMuted),
                             const SizedBox(width: 3),
-                            Text('swap', style: NwText.small.copyWith(fontSize: 10)),
+                            Text('swap',
+                                style: NwText.small.copyWith(fontSize: 10)),
                           ],
                         ),
                       ),
@@ -858,7 +981,8 @@ class _PlannerContent extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.error_outline_rounded, size: 15, color: NwColors.danger),
+                const Icon(Icons.error_outline_rounded,
+                    size: 15, color: NwColors.danger),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
@@ -882,27 +1006,30 @@ class _PlannerContent extends StatelessWidget {
           onChanged: onMode,
           compact: dense,
           options: const [
-            NwSegmentOption('walk', 'Walking', icon: Icons.directions_walk_rounded),
-            NwSegmentOption('vehicle', 'Driving', icon: Icons.directions_car_filled_outlined),
+            NwSegmentOption('walk', 'Walking',
+                icon: Icons.directions_walk_rounded),
+            NwSegmentOption('vehicle', 'Driving',
+                icon: Icons.directions_car_filled_outlined),
           ],
         ),
         if (mode == 'vehicle') ...[
           const SizedBox(height: 9),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final option in const [
                 ('car', 'Car', Icons.directions_car_outlined),
                 ('two_wheeler', 'Two-wheeler', Icons.two_wheeler_outlined),
               ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: NwPill(
-                    label: option.$2,
-                    icon: option.$3,
-                    background: vehicleType == option.$1 ? NwColors.accent : NwColors.panel,
-                    color: NwColors.ink,
-                    onTap: () => onVehicle(option.$1),
-                  ),
+                NwPill(
+                  label: option.$2,
+                  icon: option.$3,
+                  background: vehicleType == option.$1
+                      ? NwColors.accent
+                      : NwColors.panel,
+                  color: NwColors.ink,
+                  onTap: () => onVehicle(option.$1),
                 ),
             ],
           ),
@@ -911,7 +1038,8 @@ class _PlannerContent extends StatelessWidget {
         const SizedBox(height: 16),
         Row(
           children: [
-            const Icon(Icons.schedule_rounded, size: 15, color: NwColors.textMuted),
+            const Icon(Icons.schedule_rounded,
+                size: 15, color: NwColors.textMuted),
             const SizedBox(width: 7),
             Text(
               'Leave ${DateFormat('HH:mm').format(departure)}'
@@ -963,7 +1091,8 @@ class _PlannerContent extends StatelessWidget {
             max: 1,
             divisions: 10,
             onChanged: onSlider,
-            semanticFormatterCallback: (value) => 'Safety ${(value * 100).round()} percent',
+            semanticFormatterCallback: (value) =>
+                'Safety ${(value * 100).round()} percent',
           ),
         ),
         Padding(
@@ -986,10 +1115,30 @@ class _PlannerContent extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         const NwDataNote(
-          text: 'Ranked from OSM lighting tags, real opening hours and published '
+          text:
+              'Ranked from OSM lighting tags, real opening hours and published '
               'community reports. Missing data is labelled, never invented.',
           icon: Icons.info_outline,
         ),
+        if (dense) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => context.push('/community'),
+                icon: const Icon(Icons.forum_outlined, size: 17),
+                label: const Text('Community reports'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/report', extra: start),
+                icon: const Icon(Icons.add_location_alt_outlined, size: 17),
+                label: const Text('Report an issue'),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -1054,7 +1203,8 @@ class _EndpointRow extends StatelessWidget {
               ),
             ),
             trailing ??
-                const Icon(Icons.chevron_right_rounded, size: 19, color: NwColors.textMuted),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 19, color: NwColors.textMuted),
           ],
         ),
       ),
@@ -1141,7 +1291,8 @@ class _TimeChoice extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: selected ? Colors.transparent : NwColors.line),
+            border: Border.all(
+                color: selected ? Colors.transparent : NwColors.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

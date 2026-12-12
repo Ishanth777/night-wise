@@ -13,6 +13,10 @@ class TokenStore {
   static const _key = 'nightwise.session.v1';
 
   final FlutterSecureStorage _storage;
+  int _revision = 0;
+
+  /// Invalidates refresh responses belonging to a session before logout.
+  int get revision => _revision;
 
   Future<Session?> read() async {
     try {
@@ -27,14 +31,12 @@ class TokenStore {
   }
 
   Future<void> write(Session session) async {
+    _revision++;
     await _storage.write(key: _key, value: jsonEncode(session.toJson()));
   }
 
   Future<void> clear() async {
-    try {
-      await _storage.delete(key: _key);
-    } catch (_) {
-      // ignore — nothing to clear
-    }
+    _revision++;
+    await _storage.delete(key: _key);
   }
 }

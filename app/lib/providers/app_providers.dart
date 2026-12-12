@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api/api_client.dart';
 import '../core/api/token_store.dart';
+import '../core/errors/app_failure.dart';
 import '../core/models/models.dart';
 import '../data/auth/auth_repository.dart';
 import '../data/emergency/emergency_repository.dart';
@@ -50,9 +51,11 @@ final locationServiceProvider = Provider<LocationService>(
 // ---------------------------------------------------------------- auth
 
 class AuthController extends StateNotifier<AsyncValue<Session?>> {
-  AuthController(this._repository) : super(const AsyncValue.loading());
+  AuthController(this._repository, {this.onSignedOut})
+      : super(const AsyncValue.loading());
 
   final AuthRepository _repository;
+  final void Function()? onSignedOut;
 
   Future<void> restore() async {
     final session = await _repository.restore();
@@ -94,11 +97,13 @@ class AuthController extends StateNotifier<AsyncValue<Session?>> {
   Future<void> logout() async {
     await _repository.logout();
     state = const AsyncData(null);
+    onSignedOut?.call();
   }
 
   Future<void> deleteAccount() async {
     await _repository.deleteAccount();
     state = const AsyncData(null);
+    onSignedOut?.call();
   }
 
   void clearError() {
@@ -107,9 +112,24 @@ class AuthController extends StateNotifier<AsyncValue<Session?>> {
   }
 }
 
-final authControllerProvider =
+final StateNotifierProvider<AuthController, AsyncValue<Session?>>
+    authControllerProvider =
     StateNotifierProvider<AuthController, AsyncValue<Session?>>(
-  (ref) => AuthController(ref.watch(authRepositoryProvider)),
+  (ref) => AuthController(ref.watch(authRepositoryProvider), onSignedOut: () {
+    ref.invalidate(originProvider);
+    ref.invalidate(destinationProvider);
+    ref.invalidate(modeProvider);
+    ref.invalidate(vehicleTypeProvider);
+    ref.invalidate(safetySliderProvider);
+    ref.invalidate(departureTimeProvider);
+    ref.invalidate(recommendationRequestProvider);
+    ref.invalidate(recommendationProvider);
+    ref.invalidate(reportPointProvider);
+    ref.invalidate(reportRadiusProvider);
+    ref.invalidate(nearbyReportsProvider);
+    ref.invalidate(emergencyProvider);
+    ref.invalidate(profileProvider);
+  }),
 );
 
 // ---------------------------------------------------------------- trip state
@@ -130,8 +150,8 @@ final vehicleTypeProvider = StateProvider<String>((ref) => 'car');
 
 final safetySliderProvider = StateProvider<double>((ref) => 0.8);
 
-final departureTimeProvider =
-    StateProvider<DateTime>((ref) => DateTime.now().add(const Duration(minutes: 5)));
+final departureTimeProvider = StateProvider<DateTime>(
+    (ref) => DateTime.now().add(const Duration(minutes: 5)));
 
 final recommendationRequestProvider =
     StateProvider<RecommendationRequest?>((ref) => null);
@@ -145,9 +165,7 @@ final recommendationProvider =
 
 final emergencyProvider = FutureProvider.autoDispose
     .family<List<EmergencyPlace>, LatLngPoint>((ref, at) async {
-  return ref
-      .watch(emergencyRepositoryProvider)
-      .nearby(at: at, radiusM: 1500);
+  return ref.watch(emergencyRepositoryProvider).nearby(at: at, radiusM: 1500);
 });
 
 final reportPointProvider = StateProvider<LatLngPoint?>((ref) => null);
@@ -155,6 +173,11 @@ final reportPointProvider = StateProvider<LatLngPoint?>((ref) => null);
 final reportRadiusProvider = StateProvider<double>((ref) => 1200);
 
 final profileProvider = FutureProvider.autoDispose<UserProfile>((ref) {
+  final userId = ref
+      .watch(authControllerProvider.select((auth) => auth.valueOrNull?.userId));
+  if (userId == null) {
+    throw AppFailure(FailureKind.unauthorized, 'Sign in to view your profile.');
+  }
   return ref.watch(profileRepositoryProvider).profile();
 });
 

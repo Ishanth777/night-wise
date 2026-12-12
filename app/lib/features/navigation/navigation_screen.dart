@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../core/models/models.dart';
 import '../../core/theme/theme.dart';
 import '../../core/utils/geo.dart';
+import '../../core/utils/navigation_progress.dart';
 import '../../core/utils/warnings.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/night_map.dart';
+import '../../widgets/map_navigation.dart';
 import '../../widgets/nw_kit.dart';
 import '../../widgets/score_badge.dart';
 
@@ -37,24 +40,72 @@ class NavigationScreen extends ConsumerStatefulWidget {
 }
 
 class _NavigationScreenState extends ConsumerState<NavigationScreen> {
-  StreamSubscription<LatLngPoint>? _subscription;
+  StreamSubscription<Position>? _subscription;
+  Timer? _fixTimer;
+  late final NavigationProgress _progress;
+  DateTime? _lastFix;
   LatLngPoint? _live;
   bool _gpsUnavailable = false;
+  String? _gpsMessage;
+  bool _gpsError = false;
+  bool _following = true;
+  int _recenterVersion = 0;
 
   @override
   void initState() {
     super.initState();
-    _subscription = ref.read(locationServiceProvider).stream().listen(
-      (point) {
-        if (!mounted) return;
+    _progress = NavigationProgress(widget.args.route.coordinates,
+        driving: widget.args.mode != 'walk');
+    _startGps();
+    _fixTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || _gpsError) return;
+      if (_lastFix == null ||
+          DateTime.now().difference(_lastFix!).inSeconds > 15) {
         setState(() {
-          _live = point;
+          _gpsUnavailable = true;
+          _gpsMessage =
+              'Waiting for accurate GPS. Move near a window or outdoors.';
+        });
+      }
+    });
+  }
+
+  Future<void> _startGps() async {
+    await _subscription?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _gpsUnavailable = true;
+      _gpsMessage = null;
+      _gpsError = false;
+    });
+    _subscription = ref.read(locationServiceProvider).navigationFixes().listen(
+      (fix) {
+        if (!mounted) return;
+        final accepted = _progress.update(
+            point: LatLngPoint(fix.latitude, fix.longitude),
+            accuracy: fix.accuracy,
+            timestamp: fix.timestamp,
+            now: DateTime.now(),
+            heading: fix.heading,
+            speed: fix.speed);
+        if (!accepted) return;
+        setState(() {
+          _lastFix = fix.timestamp;
+          _live = _progress.position;
           _gpsUnavailable = false;
+          _gpsError = false;
+          _gpsMessage = null;
         });
       },
-      onError: (Object _) {
+      onError: (Object error) {
         if (!mounted) return;
-        setState(() => _gpsUnavailable = true);
+        setState(() {
+          _gpsUnavailable = true;
+          _gpsError = true;
+          _gpsMessage = error is StateError
+              ? error.message.toString()
+              : 'GPS unavailable. Check location permission and try again.';
+        });
       },
       cancelOnError: false,
     );
@@ -63,6 +114,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _fixTimer?.cancel();
     super.dispose();
   }
 
@@ -94,24 +146,26 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     final args = widget.args;
     final route = args.route;
     final current = _live ?? args.origin;
-    final geometryTotal = Geo.polylineLengthM(route.coordinates);
+    final geometryTotal = _progress.totalM;
     final total =
         geometryTotal > 0 ? geometryTotal : route.summary.distanceM.toDouble();
-    final remainingRaw =
-        Geo.remainingAlongM(route.coordinates, current.lat, current.lng);
-    final remaining =
-        remainingRaw < 0 ? total : remainingRaw.clamp(0.0, total);
+    final remaining = _progress.remainingM.clamp(0.0, total);
     final progress = total <= 0 ? 0.0 : (1 - remaining / total).clamp(0.0, 1.0);
     final etaSeconds =
         (route.summary.durationS * (remaining / (total <= 0 ? 1 : total)))
             .round();
-    final bearing = Geo.bearingDeg(
-      current.lat,
-      current.lng,
-      args.destination.lat,
-      args.destination.lng,
-    );
-    final arrived = remaining < 45;
+    final bearing = _progress.bearing;
+    final arrived = !_gpsUnavailable && _progress.arrived;
+    final visibleRoute = RouteOption(
+        routeId: route.routeId,
+        label: route.label,
+        summary: route.summary,
+        coordinates: _progress.remainingCoordinates,
+        indicators: route.indicators,
+        segments: route.segments,
+        warnings: route.warnings,
+        streetlightProvenance: route.streetlightProvenance,
+        dataNotes: route.dataNotes);
 
     final travelled = total - remaining;
     SegmentScore? stretch;
@@ -123,6 +177,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     }
 
     final wide = NwBreakpoints.isWide(context);
+    final panelHeight = MediaQuery.sizeOf(context).height * 0.32;
 
     return Scaffold(
       backgroundColor: NwColors.canvas,
@@ -132,89 +187,145 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
           Positioned.fill(
             child: NightMap(
               center: current,
-              zoom: 16,
-              routes: [route],
+              zoom: 17,
+              routes: [visibleRoute],
               highlightedRouteId: route.routeId,
-              origin: args.origin,
               destination: args.destination,
-              current: current,
-              follow: _live != null,
+              current: _live,
+              follow: _following,
+              navigation: MapNavigation(
+                bearing: bearing,
+                recenterToken: _recenterVersion,
+                padding: EdgeInsets.fromLTRB(
+                    24,
+                    MediaQuery.paddingOf(context).top + 130,
+                    24,
+                    panelHeight + MediaQuery.paddingOf(context).bottom + 30),
+                onPan: () {
+                  if (_following) setState(() => _following = false);
+                },
+              ),
             ),
           ),
-          SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                wide ? 24 : 12,
-                12,
-                wide ? 24 : 12,
-                wide ? 24 : 12,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  wide ? 24 : 12,
+                  12,
+                  wide ? 24 : 12,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        NwIconButton(
+                          icon: Icons.close_rounded,
+                          tooltip: 'End navigation',
+                          onPressed: _endTrip,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _GuidanceCard(
+                            arrived: arrived,
+                            bearing: bearing,
+                            remaining: _distance(remaining),
+                            eta: _duration(etaSeconds),
+                            offRoute: _progress.offRoute,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_gpsUnavailable || _live == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, left: 58),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                StatusChip(
+                                  label: _gpsUnavailable
+                                      ? 'Waiting for GPS — route progress paused'
+                                      : 'Waiting for a GPS fix…',
+                                  icon: Icons.gps_off_rounded,
+                                  color: NwColors.warning,
+                                  background: NwColors.warningSoft,
+                                ),
+                                if (_gpsUnavailable)
+                                  Text(_gpsMessage ?? 'Waiting for GPS',
+                                      style: NwText.small),
+                                if (_gpsUnavailable)
+                                  Wrap(children: [
+                                    TextButton(
+                                        onPressed: () => ref
+                                            .read(locationServiceProvider)
+                                            .openSettings(),
+                                        child: const Text('Location settings')),
+                                    TextButton(
+                                        onPressed: _startGps,
+                                        child: const Text('Retry GPS')),
+                                  ]),
+                              ]),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      NwIconButton(
-                        icon: Icons.close_rounded,
-                        tooltip: 'End navigation',
-                        onPressed: _endTrip,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _GuidanceCard(
-                          arrived: arrived,
-                          bearing: bearing,
-                          remaining: _distance(remaining),
-                          eta: _duration(etaSeconds),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_gpsUnavailable || _live == null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, left: 58),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: StatusChip(
-                          label: _gpsUnavailable
-                              ? 'GPS unavailable — showing your route from the start'
-                              : 'Waiting for a GPS fix…',
-                          icon: Icons.gps_off_rounded,
-                          color: NwColors.warning,
-                          background: NwColors.warningSoft,
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  Align(
-                    alignment:
-                        wide ? Alignment.bottomLeft : Alignment.bottomCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: _TripPanel(
-                        arrived: arrived,
-                        wide: wide,
-                        distance: _distance(remaining),
-                        total: _distance(total),
-                        eta: _duration(etaSeconds),
-                        arrival: _arrival(etaSeconds),
-                        progress: progress,
-                        score: route.summary.safetyScore,
-                        stretchScore: stretch?.score,
-                        warning: stretch != null && stretch.warnings.isNotEmpty
-                            ? humanizeWarning(stretch.warnings.first)
-                            : null,
-                        mode: args.mode,
-                        gpsLive: _live != null,
-                        onReport: () => context.push('/report', extra: current),
-                        onEmergency: () =>
-                            context.push('/emergency', extra: current),
-                        onEnd: _endTrip,
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          Positioned(
+            right: wide ? 24 : 14,
+            bottom: panelHeight + 20,
+            child: SafeArea(
+              top: false,
+              child: NwIconButton(
+                icon: Icons.my_location_rounded,
+                tooltip: 'Recenter on your position',
+                dark: true,
+                filledColor: NwColors.ink,
+                onPressed: () => setState(() {
+                  _following = true;
+                  _recenterVersion++;
+                }),
+              ),
+            ),
+          ),
+          Positioned(
+            left: wide ? 24 : 12,
+            right: wide ? null : 12,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxWidth: 460, maxHeight: panelHeight),
+                child: SingleChildScrollView(
+                    child: _TripPanel(
+                  arrived: arrived,
+                  wide: wide,
+                  distance: _distance(remaining),
+                  total: _distance(total),
+                  eta: _duration(etaSeconds),
+                  arrival: _arrival(etaSeconds),
+                  progress: progress,
+                  score: route.summary.safetyScore,
+                  stretchScore: stretch?.score,
+                  warning: stretch != null && stretch.warnings.isNotEmpty
+                      ? humanizeWarning(stretch.warnings.first)
+                      : null,
+                  mode: args.mode,
+                  gpsLive: _live != null && !_gpsUnavailable,
+                  onReport: () => context.push('/report', extra: current),
+                  onEmergency: () => context.push('/emergency', extra: current),
+                  onEnd: _endTrip,
+                )),
               ),
             ),
           ),
@@ -249,12 +360,14 @@ class _GuidanceCard extends StatelessWidget {
     required this.bearing,
     required this.remaining,
     required this.eta,
+    required this.offRoute,
   });
 
   final bool arrived;
   final double bearing;
   final String remaining;
   final String eta;
+  final bool offRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +406,11 @@ class _GuidanceCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  arrived ? 'DESTINATION REACHED' : 'HEADING',
+                  arrived
+                      ? 'DESTINATION REACHED'
+                      : offRoute
+                          ? 'OFF ROUTE: RETURN TO ROUTE'
+                          : 'FOLLOW ROUTE',
                   style: NwText.eyebrow.copyWith(
                     color: arrived ? NwColors.accentDeep : NwColors.textMuted,
                   ),
@@ -302,7 +419,9 @@ class _GuidanceCard extends StatelessWidget {
                 Text(
                   arrived
                       ? 'You are near your destination'
-                      : '${Geo.compass(bearing)} · $remaining to go',
+                      : offRoute
+                          ? 'Return to the highlighted route'
+                          : '${Geo.compass(bearing)} · $remaining to go',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: NwText.h3.copyWith(
@@ -541,7 +660,9 @@ class _PanelAction extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(NwRadii.control),
         side: BorderSide(
-          color: danger ? NwColors.danger.withValues(alpha: 0.45) : NwColors.lineStrong,
+          color: danger
+              ? NwColors.danger.withValues(alpha: 0.45)
+              : NwColors.lineStrong,
         ),
       ),
       child: InkWell(

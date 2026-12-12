@@ -92,7 +92,8 @@ class NwIconButton extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(size * 0.38),
         side: BorderSide(
-          color: dark || filledColor != null ? Colors.transparent : NwColors.line,
+          color:
+              dark || filledColor != null ? Colors.transparent : NwColors.line,
         ),
       ),
       child: InkWell(
@@ -312,6 +313,7 @@ class NwSheet extends StatelessWidget {
     this.padding = const EdgeInsets.fromLTRB(20, 10, 20, 18),
     this.showHandle = true,
     this.color = NwColors.surface,
+    this.expand = false,
   });
 
   final Widget child;
@@ -319,9 +321,13 @@ class NwSheet extends StatelessWidget {
   final bool showHandle;
   final Color color;
 
+  /// Used by draggable map sheets. Modal sheets remain content-sized.
+  final bool expand;
+
   @override
   Widget build(BuildContext context) {
     return Container(
+      height: expand ? double.infinity : null,
       decoration: BoxDecoration(
         color: color,
         borderRadius: const BorderRadius.vertical(
@@ -337,7 +343,7 @@ class NwSheet extends StatelessWidget {
         ],
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           if (showHandle)
             Padding(
@@ -351,7 +357,10 @@ class NwSheet extends StatelessWidget {
                 ),
               ),
             ),
-          Padding(padding: padding, child: child),
+          if (expand)
+            Expanded(child: Padding(padding: padding, child: child))
+          else
+            Padding(padding: padding, child: child),
         ],
       ),
     );
@@ -754,7 +763,8 @@ class NwEmptyState extends StatelessWidget {
               const SizedBox(height: 22),
               SizedBox(
                 width: 220,
-                child: NwActionButton(label: actionLabel ?? 'Continue', onPressed: action),
+                child: NwActionButton(
+                    label: actionLabel ?? 'Continue', onPressed: action),
               ),
             ],
           ],
@@ -793,20 +803,23 @@ class NwErrorState extends StatelessWidget {
                 color: NwColors.dangerSoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.cloud_off_rounded, size: 27, color: NwColors.danger),
+              child: const Icon(Icons.cloud_off_rounded,
+                  size: 27, color: NwColors.danger),
             ),
             const SizedBox(height: 18),
             Text(title, textAlign: TextAlign.center, style: NwText.h2),
             const SizedBox(height: 8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
-              child: Text(message, textAlign: TextAlign.center, style: NwText.bodyMuted),
+              child: Text(message,
+                  textAlign: TextAlign.center, style: NwText.bodyMuted),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 20),
               SizedBox(
                 width: 180,
-                child: OutlinedButton(onPressed: onRetry, child: Text(retryLabel)),
+                child:
+                    OutlinedButton(onPressed: onRetry, child: Text(retryLabel)),
               ),
             ],
           ],
@@ -867,7 +880,8 @@ class NwFadeIn extends StatelessWidget {
 }
 
 class NwAvatar extends StatelessWidget {
-  const NwAvatar({super.key, required this.initials, this.size = 48, this.dark = true});
+  const NwAvatar(
+      {super.key, required this.initials, this.size = 48, this.dark = true});
   final String initials;
   final double size;
   final bool dark;

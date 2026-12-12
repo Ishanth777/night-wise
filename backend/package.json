@@ -18,6 +18,7 @@
     "migrate": "bash ../scripts/migrate.sh",
     "seed:data-sources": "tsx src/db/seeds/dataSources.seed.ts",
     "ingest:osm": "tsx src/jobs/osm-ingest.job.ts",
+    "ingest:streetlights": "tsx src/jobs/streetlights-import.job.ts",
     "openapi": "tsx src/api/schemas/generate-openapi.ts",
     "smoke": "bash ../scripts/smoke-api.sh"
   },

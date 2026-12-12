@@ -35,17 +35,27 @@ export async function corridorData(req: CorridorRequest): Promise<SegmentInput[]
     }));
 
     // 1 - batch insert segments + critical road class (majority intersecting road class)
-    await client.query('CREATE TEMP TABLE IF NOT EXISTS seg_idx (i int primary key, g geometry(LineString,4326), hw text)', []);
+    await client.query(
+      'CREATE TEMP TABLE IF NOT EXISTS seg_idx (i int primary key, g geometry(LineString,4326), hw text, road_props jsonb)',
+      [],
+    );
+    // Existing pooled connections can retain their temporary table from a
+    // request handled before a deployment. Make the shape forward-compatible.
+    await client.query('ALTER TABLE seg_idx ADD COLUMN IF NOT EXISTS road_props jsonb', []);
     await client.query('TRUNCATE seg_idx', []);
     for (let i = 0; i < segs.length; i++) {
       await client.query(
-        `INSERT INTO seg_idx (i, g, hw)
+        `INSERT INTO seg_idx (i, g, hw, road_props)
          VALUES ($1,
            ST_GeomFromGeoJSON($2),
            COALESCE((SELECT r.class FROM roads r
              WHERE ST_Intersects(r.geom, ST_GeomFromGeoJSON($2))
              ORDER BY ST_Length(ST_Intersection(r.geom, ST_GeomFromGeoJSON($2))) DESC
-             LIMIT 1), 'unknown'))`,
+             LIMIT 1), 'unknown'),
+           (SELECT r.props FROM roads r
+             WHERE ST_Intersects(r.geom, ST_GeomFromGeoJSON($2))
+             ORDER BY ST_Length(ST_Intersection(r.geom, ST_GeomFromGeoJSON($2))) DESC
+             LIMIT 1))`,
         [i, segs[i].geojson],
       );
     }
@@ -62,16 +72,18 @@ export async function corridorData(req: CorridorRequest): Promise<SegmentInput[]
     const shops = await timed('shops', () => shopsQuery(client, req));
     const reports = await timed('reports', () => reportsQuery(client, req));
     const emergency = await timed('emergency', () => emergencyQuery(client, req));
-    const hwRows = await timed('hw', async () => {
-      const res = await client.query(`SELECT i, hw FROM seg_idx`, []);
-      const m: Record<number, string> = {};
-      for (const r of res.rows as Array<{ i: string; hw: string }>) m[Number(r.i)] = r.hw;
+    const roadRows = await timed('road_tags', async () => {
+      const res = await client.query(`SELECT i, hw, road_props FROM seg_idx`, []);
+      const m: Record<number, { hw: string; props: Record<string, string> }> = {};
+      for (const r of res.rows as Array<{ i: string; hw: string; road_props: Record<string, string> | null }>) {
+        m[Number(r.i)] = { hw: r.hw, props: r.road_props ?? {} };
+      }
       return m;
     });
 
     log.debug({ segments: segs.length, ms: Date.now() - tq, times }, 'corridor queries done');
     await client.query('DROP TABLE IF EXISTS seg_idx');
-    return buildSegmentInputs(segs, req, lights, shops, reports, emergency, hwRows);
+    return buildSegmentInputs(segs, req, lights, shops, reports, emergency, roadRows);
   } finally {
     client.release();
   }
@@ -93,23 +105,40 @@ async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<Li
   const rad = req.lightRadiusM;
   const res = await client.query(
     `WITH s AS (SELECT i, g FROM seg_idx),
+      -- First use the existing GiST geometry index to reduce the 196k-point
+      -- inventory to the lights close to each route segment. The geography
+      -- predicate then gives the exact metre-based result.
+      near AS MATERIALIZED (
+        SELECT s.i, s.g, l.geom, l.verified, l.source_updated_at,
+               ST_LineLocatePoint(s.g, l.geom) AS fraction
+        FROM s
+        JOIN streetlights l
+          ON l.geom && ST_Expand(s.g, $1 / 100000.0)
+         AND ST_DWithin(l.geom::geography, s.g::geography, $1)
+      ),
       per AS (
         SELECT s.i,
-         (SELECT count(*) FROM streetlights l WHERE ST_DWithin(l.geom::geography, s.g::geography, $1)) AS cnt,
-         (SELECT count(*) FROM streetlights l WHERE ST_DWithin(l.geom::geography, s.g::geography, $1) AND l.verified) AS verified,
-         (SELECT min(EXTRACT(epoch FROM (now() - l.source_updated_at)) / 86400.0)
-            FROM streetlights l WHERE ST_DWithin(l.geom::geography, s.g::geography, $1) AND l.source_updated_at IS NOT NULL) AS max_age,
-         (SELECT coalesce(max(gap),0) * ST_Length(s.g::geography) FROM (
-            SELECT ST_LineLocatePoint(s.g, l.geom)
-              - lag(ST_LineLocatePoint(s.g, l.geom)) OVER (ORDER BY ST_LineLocatePoint(s.g, l.geom)) AS gap
-            FROM streetlights l WHERE ST_DWithin(l.geom::geography, s.g::geography, $1)
-          ) gaps) AS max_gap,
-         (SELECT count(*) FROM (
-            SELECT (SELECT EXISTS (SELECT 1 FROM streetlights l
-                     WHERE ST_DWithin(l.geom::geography, ST_LineInterpolatePoint(s.g, f.f)::geography, $1))) AS lit
-            FROM generate_series(0, $2, 1.0 / $2) AS f(f)
-          ) q WHERE q.lit) AS covered
+          count(n.geom)::int AS cnt,
+          count(n.geom) FILTER (WHERE n.verified)::int AS verified,
+          min(EXTRACT(epoch FROM (now() - n.source_updated_at)) / 86400.0)
+            FILTER (WHERE n.source_updated_at IS NOT NULL) AS max_age,
+          (SELECT coalesce(max(gap), 0) * ST_Length(s.g::geography)
+             FROM (
+               SELECT fraction - lag(fraction) OVER (ORDER BY fraction) AS gap
+               FROM near WHERE i = s.i
+             ) gaps) AS max_gap,
+          (SELECT count(*) FROM (
+             SELECT EXISTS (
+               SELECT 1 FROM near n
+               WHERE n.i = s.i
+                 AND ST_DWithin(n.geom::geography,
+                   ST_LineInterpolatePoint(s.g, series.n::float8 / $2)::geography, $1)
+             ) AS lit
+             FROM generate_series(0, $2) AS series(n)
+           ) samples WHERE samples.lit) AS covered
         FROM s
+        LEFT JOIN near n ON n.i = s.i
+        GROUP BY s.i, s.g
       )
      SELECT i, cnt, verified, max_gap, covered, max_age FROM per`,
     [rad, SEG_SAMPLE_POINTS - 1],
@@ -283,7 +312,7 @@ function buildSegmentInputs(
   shops: ShopsRows,
   reports: ReportsRows,
   emergency: EmergencyRows,
-  hwByIndex: Record<number, string> = {},
+  roadByIndex: Record<number, { hw: string; props: Record<string, string> }> = {},
 ): SegmentInput[] {
   const hour = istHour(req.at);
   const out: SegmentInput[] = [];
@@ -317,17 +346,67 @@ function buildSegmentInputs(
       id: `seg_${i}_${Math.round(running)}`,
       index: i,
       lengthM: Math.round(lengthM),
-      highwayClass: (hwByIndex[i] as RoadClass) ?? 'unknown',
+      highwayClass: (roadByIndex[i]?.hw as RoadClass) ?? 'unknown',
       lights: lightObs,
       shops: shopsObs,
       activity,
       reports: reportsObs,
       emergency: emergencyObs,
-      roadQuality: null,
+      roadQuality: roadQualityFromOsm(roadByIndex[i]?.props ?? {}),
     });
     running += lengthM;
   }
   return out;
+}
+
+/**
+ * OSM only records surface/smoothness for part of the network. Return null
+ * when both are absent so the scoring engine clearly reports limited data
+ * instead of treating its road-class prior as a real road-condition reading.
+ */
+function roadQualityFromOsm(props: Record<string, string>) {
+  const surface = props.surface?.toLowerCase();
+  const smoothness = props.smoothness?.toLowerCase();
+  if (!surface && !smoothness) return null;
+
+  const surfaceScore: Record<string, number> = {
+    asphalt: 0.9,
+    concrete: 0.88,
+    paved: 0.82,
+    paving_stones: 0.68,
+    cobblestone: 0.48,
+    compacted: 0.45,
+    fine_gravel: 0.38,
+    gravel: 0.28,
+    unpaved: 0.25,
+    ground: 0.2,
+    dirt: 0.16,
+    earth: 0.16,
+    sand: 0.1,
+    mud: 0.05,
+  };
+  const smoothnessScore: Record<string, number> = {
+    excellent: 1,
+    good: 0.85,
+    intermediate: 0.65,
+    bad: 0.4,
+    very_bad: 0.25,
+    horrible: 0.12,
+    very_horrible: 0.06,
+    impassable: 0,
+  };
+  const values = [
+    surface == null ? undefined : surfaceScore[surface],
+    smoothness == null ? undefined : smoothnessScore[smoothness],
+  ].filter((value): value is number => value != null);
+  if (values.length === 0) return null;
+
+  return {
+    score: values.reduce((sum, value) => sum + value, 0) / values.length,
+    // An OSM tag is useful but not a recent engineering inspection.
+    conf: values.length === 2 ? 0.65 : 0.5,
+    provenance: 'osm' as const,
+  };
 }
 
 /** IST local hour (plan: business hours compare IST wall-clock). */

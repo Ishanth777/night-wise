@@ -1,5 +1,7 @@
 # dependencies
 node_modules/
+.npm-cache/
+.pub-cache/
 
 # builds
 dist/
@@ -28,3 +30,8 @@ tiles/
 # Flutter tooling
 app/.flutter-plugins
 app/.flutter-plugins-dependencies
+
+# Android signing credentials
+app/android/key.properties
+app/*.jks
+app/*.keystore

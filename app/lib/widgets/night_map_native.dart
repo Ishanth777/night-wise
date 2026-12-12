@@ -1,9 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
+import 'map_navigation.dart';
 
 /// MapLibre wrapper. Uses the bundled night raster style (OSM tiles for the
 /// MVP; self-hosted vector tiles are the production upgrade in plan §5.3).
@@ -21,6 +24,7 @@ class NightMap extends StatefulWidget {
     this.current,
     this.onTap,
     this.follow = false,
+    this.navigation,
   });
 
   final LatLngPoint center;
@@ -34,6 +38,7 @@ class NightMap extends StatefulWidget {
 
   /// Keeps the camera on [current] as it updates (navigation mode).
   final bool follow;
+  final MapNavigation? navigation;
 
   @override
   State<NightMap> createState() => NightMapState();
@@ -43,13 +48,36 @@ class NightMapState extends State<NightMap> {
   MapLibreMapController? _controller;
   String? _style;
   bool _styleReady = false;
+  bool _painting = false;
+  bool _paintAgain = false;
+  Offset? _pointerStart;
+  bool _navigationReady = false;
+
+  Future<void> _followCamera() async {
+    final controller = _controller;
+    if (controller == null || !_styleReady || !mounted) return;
+    final nav = widget.navigation;
+    if (nav != null) {
+      await controller.updateContentInsets(nav.padding);
+      if (!mounted || !widget.follow) return;
+    }
+    final target = widget.current ?? widget.center;
+    await controller.animateCamera(
+        CameraUpdate.newCameraPosition(CameraPosition(
+          target: LatLng(target.lat, target.lng),
+          zoom: nav == null
+              ? widget.zoom
+              : (controller.cameraPosition?.zoom ?? widget.zoom),
+          bearing: nav?.bearing ?? 0,
+          tilt: nav == null ? 0 : 40,
+        )),
+        duration: const Duration(milliseconds: 700));
+  }
 
   @override
   void initState() {
     super.initState();
-    rootBundle
-        .loadString('assets/maplibre/night_style.json')
-        .then((value) {
+    rootBundle.loadString('assets/maplibre/night_style.json').then((value) {
       if (mounted) setState(() => _style = value);
     }).catchError((Object _) {
       if (mounted) setState(() => _style = null);
@@ -62,15 +90,14 @@ class NightMapState extends State<NightMap> {
     if (!_styleReady || _controller == null) return;
     _paint();
     if (widget.follow &&
-        widget.current != null &&
-        widget.current != oldWidget.current) {
-      _controller!.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng(widget.current!.lat, widget.current!.lng),
-          16,
-        ),
-      );
-    } else if (!widget.follow && widget.center != oldWidget.center) {
+        (widget.current != oldWidget.current ||
+            !oldWidget.follow ||
+            widget.navigation?.recenterToken !=
+                oldWidget.navigation?.recenterToken)) {
+      _followCamera();
+    } else if (widget.navigation == null &&
+        !widget.follow &&
+        widget.center != oldWidget.center) {
       _controller!.animateCamera(
         CameraUpdate.newLatLngZoom(
           LatLng(widget.center.lat, widget.center.lng),
@@ -81,8 +108,135 @@ class NightMapState extends State<NightMap> {
   }
 
   Future<void> _paint() async {
+    if (_painting) {
+      _paintAgain = true;
+      return;
+    }
+    _painting = true;
+    try {
+      do {
+        _paintAgain = false;
+        await _paintFrame();
+      } while (_paintAgain && mounted);
+    } finally {
+      _painting = false;
+    }
+  }
+
+  Map<String, dynamic> get _puckData => {
+        'type': 'FeatureCollection',
+        'features': [
+          if (widget.current != null)
+            {
+              'type': 'Feature',
+              'properties': {'bearing': widget.navigation!.bearing},
+              'geometry': {
+                'type': 'Point',
+                'coordinates': [widget.current!.lng, widget.current!.lat]
+              }
+            },
+        ],
+      };
+
+  Map<String, dynamic> get _remainingRouteData => {
+        'type': 'FeatureCollection',
+        'features': [
+          for (final route in widget.routes)
+            if (route.coordinates.length >= 2)
+              {
+                'type': 'Feature',
+                'properties': <String, dynamic>{},
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': route.coordinates
+                }
+              },
+        ],
+      };
+
+  Future<void> _prepareNavigation() async {
+    final controller = _controller!;
+    await controller.addGeoJsonSource(
+        'nw-remaining-route', _remainingRouteData);
+    await controller.addLineLayer(
+        'nw-remaining-route',
+        'nw-remaining-casing',
+        const LineLayerProperties(
+            lineColor: '#FFFFFF',
+            lineWidth: 12,
+            lineJoin: 'round',
+            lineCap: 'round'),
+        enableInteraction: false);
+    await controller.addLineLayer(
+        'nw-remaining-route',
+        'nw-remaining-line',
+        const LineLayerProperties(
+            lineColor: '#1976F3',
+            lineWidth: 7,
+            lineJoin: 'round',
+            lineCap: 'round'),
+        enableInteraction: false);
+    if (widget.destination != null) {
+      await controller.addCircle(CircleOptions(
+          geometry: LatLng(widget.destination!.lat, widget.destination!.lng),
+          circleRadius: 8,
+          circleColor: '#121410',
+          circleStrokeWidth: 3,
+          circleStrokeColor: '#FFFFFF'));
+    }
+    // A real style-layer marker, anchored to a GPS coordinate. Rotates in
+    // map space, so the arrow stays correct when the camera changes bearing.
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final arrow = Path()
+      ..moveTo(48, 8)
+      ..lineTo(79, 81)
+      ..lineTo(48, 65)
+      ..lineTo(17, 81)
+      ..close();
+    canvas.drawShadow(arrow, Colors.black, 6, false);
+    canvas.drawPath(
+        arrow,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 9
+          ..strokeJoin = StrokeJoin.round);
+    canvas.drawPath(arrow, Paint()..color = const Color(0xFF1976F3));
+    final picture = recorder.endRecording();
+    final bitmap = await picture.toImage(96, 96);
+    final bytes = await bitmap.toByteData(format: ui.ImageByteFormat.png);
+    await controller.addImage(
+        'nw-gps-arrow', bytes!.buffer.asUint8List(), false, 2);
+    bitmap.dispose();
+    picture.dispose();
+    await controller.addGeoJsonSource('nw-gps', _puckData);
+    await controller.addSymbolLayer(
+        'nw-gps',
+        'nw-gps-arrow-layer',
+        const SymbolLayerProperties(
+            iconImage: 'nw-gps-arrow',
+            iconSize: 1.0,
+            iconAllowOverlap: true,
+            iconIgnorePlacement: true,
+            iconRotate: ['get', 'bearing'],
+            iconRotationAlignment: 'map',
+            iconPitchAlignment: 'viewport'),
+        enableInteraction: false);
+    _navigationReady = true;
+  }
+
+  Future<void> _paintFrame() async {
     final controller = _controller;
     if (controller == null || !_styleReady) return;
+    if (widget.navigation != null) {
+      if (!_navigationReady) await _prepareNavigation();
+      if (!mounted) return;
+      await controller.setGeoJsonSource(
+          'nw-remaining-route', _remainingRouteData);
+      await controller.setGeoJsonSource('nw-gps', _puckData);
+      return;
+    }
     await controller.clearLines();
     await controller.clearCircles();
 
@@ -100,8 +254,8 @@ class NightMapState extends State<NightMap> {
           .map((c) => LatLng(c[1], c[0]))
           .toList(growable: false);
       if (geometry.length < 2) continue;
-      final highlighted =
-          widget.highlightedRouteId == null || route.routeId == widget.highlightedRouteId;
+      final highlighted = widget.highlightedRouteId == null ||
+          route.routeId == widget.highlightedRouteId;
       // White casing keeps the lime line legible on the grayscale map.
       await controller.addLine(
         LineOptions(
@@ -169,28 +323,42 @@ class NightMapState extends State<NightMap> {
         ),
       );
     }
-    return MapLibreMap(
-      styleString: style,
-      initialCameraPosition: CameraPosition(
-        target: LatLng(widget.center.lat, widget.center.lng),
-        zoom: widget.zoom,
+    return Listener(
+      onPointerDown: (event) => _pointerStart = event.localPosition,
+      onPointerMove: (event) {
+        if (_pointerStart != null &&
+            (event.localPosition - _pointerStart!).distance > 8) {
+          widget.navigation?.onPan();
+          _pointerStart = null;
+        }
+      },
+      onPointerUp: (_) => _pointerStart = null,
+      child: MapLibreMap(
+        styleString: style,
+        initialCameraPosition: CameraPosition(
+          target: LatLng(widget.center.lat, widget.center.lng),
+          zoom: widget.zoom,
+          bearing: widget.navigation?.bearing ?? 0,
+          tilt: widget.navigation == null ? 0 : 40,
+        ),
+        onMapCreated: (controller) {
+          _controller = controller;
+        },
+        onStyleLoadedCallback: () {
+          _styleReady = true;
+          _paint();
+          if (widget.navigation != null) _followCamera();
+        },
+        onMapClick: widget.onTap == null
+            ? null
+            : (point, latLng) =>
+                widget.onTap!(LatLngPoint(latLng.latitude, latLng.longitude)),
+        trackCameraPosition: true,
+        compassEnabled: false,
+        rotateGesturesEnabled: widget.navigation != null,
+        tiltGesturesEnabled: widget.navigation != null,
+        attributionButtonPosition: AttributionButtonPosition.bottomRight,
       ),
-      onMapCreated: (controller) {
-        _controller = controller;
-      },
-      onStyleLoadedCallback: () {
-        _styleReady = true;
-        _paint();
-      },
-      onMapClick: widget.onTap == null
-          ? null
-          : (point, latLng) =>
-              widget.onTap!(LatLngPoint(latLng.latitude, latLng.longitude)),
-      trackCameraPosition: true,
-      compassEnabled: false,
-      rotateGesturesEnabled: false,
-      tiltGesturesEnabled: false,
-      attributionButtonPosition: AttributionButtonPosition.bottomRight,
     );
   }
 }

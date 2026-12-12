@@ -12,10 +12,15 @@ import 'token_store.dart';
 /// (plan §12.3 / §15.1). Requests and responses are strongly typed at the
 /// repository layer, not here.
 class ApiClient {
-  ApiClient({String? baseUrl, required TokenStore tokenStore, Dio? dio})
+  ApiClient(
+      {String? baseUrl,
+      required TokenStore tokenStore,
+      Dio? dio,
+      Dio? refreshDio})
       : baseUrl = _normalize(baseUrl ?? AppConfig.apiBaseUrl),
         _tokenStore = tokenStore,
-        _dio = dio ?? Dio() {
+        _dio = dio ?? Dio(),
+        _refreshDio = refreshDio ?? Dio() {
     _dio.options = BaseOptions(
       baseUrl: this.baseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -40,7 +45,8 @@ class ApiClient {
           if (!options.headers.containsKey('Authorization')) {
             final session = await _tokenStore.read();
             if (session != null) {
-              options.headers['Authorization'] = 'Bearer ${session.accessToken}';
+              options.headers['Authorization'] =
+                  'Bearer ${session.accessToken}';
             }
           }
           handler.next(options);
@@ -73,7 +79,7 @@ class ApiClient {
   final String baseUrl;
   final TokenStore _tokenStore;
   final Dio _dio;
-  final Dio _refreshDio = Dio();
+  final Dio _refreshDio;
 
   static String _normalize(String value) =>
       value.endsWith('/') ? value.substring(0, value.length - 1) : value;
@@ -89,8 +95,9 @@ class ApiClient {
   }
 
   Future<Session?> _doRefresh() async {
+    final revision = _tokenStore.revision;
     final session = await _tokenStore.read();
-    if (session == null) return null;
+    if (session == null || _tokenStore.revision != revision) return null;
     try {
       final res = await _refreshDio.post<dynamic>(
         '/auth/refresh',
@@ -98,12 +105,14 @@ class ApiClient {
       );
       final body = res.data;
       if (body is! Map || body['data'] is! Map) return null;
-      final next = Session.fromJson((body['data'] as Map).cast<String, dynamic>());
+      final next =
+          Session.fromJson((body['data'] as Map).cast<String, dynamic>());
       if (next.accessToken.isEmpty || next.refreshToken.isEmpty) return null;
+      if (_tokenStore.revision != revision) return null;
       await _tokenStore.write(next);
       return next;
     } catch (_) {
-      await _tokenStore.clear();
+      if (_tokenStore.revision == revision) await _tokenStore.clear();
       return null;
     }
   }
@@ -117,7 +126,8 @@ class ApiClient {
   Future<dynamic> patch(String path, {Object? data}) =>
       _send(() => _dio.patch<dynamic>(path, data: data));
 
-  Future<dynamic> delete(String path) => _send(() => _dio.delete<dynamic>(path));
+  Future<dynamic> delete(String path) =>
+      _send(() => _dio.delete<dynamic>(path));
 
   Future<dynamic> _send(Future<Response<dynamic>> Function() run) async {
     try {

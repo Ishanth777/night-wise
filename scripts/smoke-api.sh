@@ -15,7 +15,16 @@ WITH_PLACES=false
 [[ "${1:-}" == "--with-places" ]] && WITH_PLACES=true
 
 command -v curl >/dev/null || { echo "curl is required"; exit 1; }
-command -v python3 >/dev/null || { echo "python3 is required"; exit 1; }
+PYTHON="${PYTHON:-}"
+if [[ -z "$PYTHON" ]]; then
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null && "$candidate" --version >/dev/null 2>&1; then
+      PYTHON="$candidate"
+      break
+    fi
+  done
+fi
+[[ -n "$PYTHON" ]] || { echo "Python 3 is required"; exit 1; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -37,7 +46,7 @@ request() {
   cat "$TMP/status"
 }
 
-json() { python3 -c "$1" < "$TMP/body"; }
+json() { "$PYTHON" -c "$1" < "$TMP/body"; }
 
 assert_status() {
   local expected="$1" label="$2" status
@@ -65,7 +74,7 @@ REFRESH="$(json 'import json,sys; print(json.load(sys.stdin)["data"]["refreshTok
 
 request GET "/api/emergency/nearby?lat=12.9756&lng=77.6040&radiusM=3000" "" "$ACCESS"
 assert_status 200 "emergency services nearby"
-python3 - "$TMP/body" << 'EOF' && ok "emergency payload has real points in bbox" || bad "emergency payload invalid"
+"$PYTHON" - "$TMP/body" << 'EOF' && ok "emergency payload has real points in bbox" || bad "emergency payload invalid"
 import json, sys
 rows = json.load(open(sys.argv[1]))["data"]
 assert rows, "no emergency rows"
@@ -76,7 +85,7 @@ for r in rows:
 EOF
 
 # ---------------------------------------------------------------- walk routes
-DEPART="$(python3 - << 'EOF'
+DEPART="$("$PYTHON" - << 'EOF'
 from datetime import datetime, timedelta, timezone
 # Next hour in IST, formatted with an explicit offset (API rejects naive times).
 ist = timezone(timedelta(hours=5, minutes=30))
@@ -86,7 +95,7 @@ EOF
 WALK_BODY="{\"origin\":{\"lat\":12.9756,\"lng\":77.6040},\"destination\":{\"lat\":12.9763,\"lng\":77.5925},\"mode\":\"walk\",\"departureTime\":\"$DEPART\",\"userPrefs\":{\"safetyVsTime\":0.8}}"
 request POST /api/routes/recommend "$WALK_BODY" "$ACCESS"
 assert_status 200 "walk route recommendation"
-python3 - "$TMP/body" << 'EOF' && ok "walk routes are scored, tiled and inside Bengaluru" || bad "walk route payload invalid"
+"$PYTHON" - "$TMP/body" << 'EOF' && ok "walk routes are scored, tiled and inside Bengaluru" || bad "walk route payload invalid"
 import json, sys
 p = json.load(open(sys.argv[1]))["data"]
 assert p["mode"] == "walk"
@@ -119,7 +128,7 @@ assert_status 200 "archived route detail by id"
 VEHICLE_BODY="{\"origin\":{\"lat\":12.9352,\"lng\":77.6245},\"destination\":{\"lat\":12.9763,\"lng\":77.5925},\"mode\":\"vehicle\",\"vehicleType\":\"car\",\"departureTime\":\"$DEPART\",\"userPrefs\":{\"safetyVsTime\":0.7}}"
 request POST /api/routes/recommend "$VEHICLE_BODY" "$ACCESS"
 assert_status 200 "vehicle route recommendation"
-python3 - "$TMP/body" << 'EOF' && ok "vehicle routes returned" || bad "vehicle route payload invalid"
+"$PYTHON" - "$TMP/body" << 'EOF' && ok "vehicle routes returned" || bad "vehicle route payload invalid"
 import json, sys
 p = json.load(open(sys.argv[1]))["data"]
 assert p["mode"] == "vehicle"

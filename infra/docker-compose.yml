@@ -33,8 +33,8 @@ services:
       - ../tiles:/custom_files
 
   # Production API image (plan §17.1). Start with:
-  #   JWT_SECRET=... JWT_REFRESH_SECRET=... \
-  #     docker compose -f infra/docker-compose.yml --profile api up -d --build
+  #   docker compose --env-file .env -f infra/docker-compose.yml \
+  #     --profile api up -d --build
   # Apply migrations first: ./scripts/migrate.sh
   api:
     profiles: ["api"]

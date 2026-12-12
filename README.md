@@ -69,7 +69,7 @@ data rebuild steps and the Android emulator URL.
 
 ```bash
 # 1. Infrastructure (Postgres/PostGIS, Redis, Valhalla with prebuilt tiles)
-docker compose -f infra/docker-compose.yml up -d
+docker compose --env-file .env -f infra/docker-compose.yml up -d
 
 # 2. API configuration
 cp backend/.env.example backend/.env

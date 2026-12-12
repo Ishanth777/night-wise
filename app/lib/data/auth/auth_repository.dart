@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
 import '../../core/models/models.dart';
@@ -14,7 +16,8 @@ class AuthRepository {
 
   Future<Session?> restore() => _store.read();
 
-  Future<Session> login({required String email, required String password}) async {
+  Future<Session> login(
+      {required String email, required String password}) async {
     final data = await _api.post(
       '/auth/login',
       data: {'email': email.trim(), 'password': password},
@@ -42,14 +45,20 @@ class AuthRepository {
 
   Future<void> logout() async {
     final session = await _store.read();
-    if (session != null) {
-      try {
-        await _api.post('/auth/logout', data: {'refreshToken': session.refreshToken});
-      } catch (_) {
-        // Best-effort revocation; local sign-out must always succeed.
-      }
-    }
+    // Do not keep a user logged in while an offline server times out.
     await _store.clear();
+    if (session != null) {
+      unawaited(_revoke(session));
+    }
+  }
+
+  Future<void> _revoke(Session session) async {
+    try {
+      await _api
+          .post('/auth/logout', data: {'refreshToken': session.refreshToken});
+    } catch (_) {
+      // Best-effort server revocation; local credentials are already removed.
+    }
   }
 
   /// Hard-deletes the account. Server anonymizes authored reports (plan §15.2).

@@ -38,6 +38,16 @@
   box-shadow: 0 8px 18px rgba(18, 20, 16, 0.28);
 }
 
+.nw-navigation-puck span {
+  width: 36px;
+  height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: #1976f3;
+  clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
+  animation: none;
+}
+
 .nw-marker-destination span::after {
   content: '';
   position: absolute;

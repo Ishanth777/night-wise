@@ -5,10 +5,18 @@ set -euxo pipefail
 cd "$(dirname "$0")/.."
 
 mkdir -p tiles data
+DATA_DIR="$PWD/data"
+TILES_DIR="$PWD/tiles"
 
-docker run --rm \
-  -v "$PWD/data:/data" \
-  -v "$PWD/tiles:/custom_files" \
+# Avoid Git Bash rewriting Windows Docker bind mounts to its install folder.
+if [[ -n "${MSYSTEM:-}" ]]; then
+  DATA_DIR="$(cygpath -w "$DATA_DIR")"
+  TILES_DIR="$(cygpath -w "$TILES_DIR")"
+fi
+
+MSYS_NO_PATHCONV=1 docker run --rm \
+  -v "$DATA_DIR:/data" \
+  -v "$TILES_DIR:/custom_files" \
   ghcr.io/valhalla/valhalla:latest /bin/bash -c '
     set -ex
     valhalla_build_config --mjolnir-tile-dir /data/valhalla-tiles --mjolnir-concurrency 2 \

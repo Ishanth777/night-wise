@@ -98,7 +98,7 @@ empty and OSM `lit=*` tags are used with reduced confidence instead.
 ## 6. Verification
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d postgres redis valhalla
+docker compose --env-file .env -f infra/docker-compose.yml up -d postgres redis valhalla
 ./scripts/migrate.sh
 cd backend && npm run dev
 curl -s http://localhost:3000/api/health          # {"ok":true,...}

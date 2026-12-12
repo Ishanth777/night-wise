@@ -198,6 +198,12 @@
       }
     });
 
+    map.on('dragstart', function () {
+      if (typeof window.nightwiseOnMapPan === 'function') {
+        window.nightwiseOnMapPan(id);
+      }
+    });
+
     const resize = new ResizeObserver(function () {
       map.resize();
     });
@@ -243,6 +249,12 @@
     setMarker('origin', state.origin, 'origin');
     setMarker('destination', state.destination, 'destination');
     setMarker('current', state.current, 'current');
+    if (markers.current) {
+      const element = markers.current.getElement();
+      element.classList.toggle('nw-navigation-puck', !!state.navigation);
+      markers.current.setRotationAlignment('map');
+      markers.current.setRotation(state.navigation ? state.bearing : 0);
+    }
   }
 
   function update(id, stateJson) {
@@ -297,6 +309,9 @@
       map.easeTo({
         center: [state.current.lng, state.current.lat],
         zoom: Math.max(map.getZoom(), 16),
+        bearing: state.navigation ? state.bearing : 0,
+        pitch: state.navigation ? 40 : 0,
+        padding: state.navigationPadding || 0,
         duration: 500,
       });
       return;

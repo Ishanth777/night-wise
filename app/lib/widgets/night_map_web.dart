@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
+import 'map_navigation.dart';
 
 @JS('NightWiseMap.init')
 external void _mapInit(JSString id, JSString options);
@@ -19,6 +20,9 @@ external void _mapDestroy(JSString id);
 
 @JS('nightwiseOnMapTap')
 external set _setMapTap(JSFunction? callback);
+
+@JS('nightwiseOnMapPan')
+external set _setMapPan(JSFunction? callback);
 
 /// Real MapLibre GL map for Flutter web.
 ///
@@ -37,6 +41,7 @@ class NightMap extends StatefulWidget {
     this.current,
     this.onTap,
     this.follow = false,
+    this.navigation,
   });
 
   final LatLngPoint center;
@@ -48,6 +53,7 @@ class NightMap extends StatefulWidget {
   final LatLngPoint? current;
   final ValueChanged<LatLngPoint>? onTap;
   final bool follow;
+  final MapNavigation? navigation;
 
   @override
   State<NightMap> createState() => _WebNightMapState();
@@ -57,13 +63,15 @@ class _WebNightMapState extends State<NightMap> {
   static int _sequence = 0;
   static _WebNightMapState? _tapOwner;
 
-  late final String _domId = 'nw-map-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
+  late final String _domId =
+      'nw-map-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
   late final String _viewType = _domId;
   bool _initialised = false;
   String _lastRouteSignature = '';
   String? _lastCentre;
 
   JSFunction? _tapHandler;
+  JSFunction? _panHandler;
 
   @override
   void initState() {
@@ -83,6 +91,12 @@ class _WebNightMapState extends State<NightMap> {
     );
 
     _registerTap();
+    if (widget.navigation != null) {
+      _panHandler = ((JSString id) {
+        if (mounted && id.toDart == _domId) widget.navigation?.onPan();
+      }).toJS;
+      _setMapPan = _panHandler;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _sendInit();
@@ -133,8 +147,7 @@ class _WebNightMapState extends State<NightMap> {
     final centreKey = '${widget.center.lat.toStringAsFixed(5)},'
         '${widget.center.lng.toStringAsFixed(5)}';
     final fit = forceFit ||
-        (widget.routes.isNotEmpty &&
-            signature != _lastRouteSignature) ||
+        (widget.routes.isNotEmpty && signature != _lastRouteSignature) ||
         (widget.routes.isEmpty && centreKey != _lastCentre);
     _lastRouteSignature = signature;
     _lastCentre = centreKey;
@@ -147,7 +160,17 @@ class _WebNightMapState extends State<NightMap> {
       'destination': widget.destination?.toJson(),
       'current': widget.current?.toJson(),
       'follow': widget.follow,
-      'fit': fit,
+      'navigation': widget.navigation != null,
+      'bearing': widget.navigation?.bearing ?? 0,
+      'navigationPadding': widget.navigation == null
+          ? null
+          : {
+              'top': widget.navigation!.padding.top,
+              'bottom': widget.navigation!.padding.bottom,
+              'left': widget.navigation!.padding.left,
+              'right': widget.navigation!.padding.right,
+            },
+      'fit': widget.navigation == null && fit,
       'fitPadding': widget.routes.isNotEmpty ? _fitPadding() : null,
       'routes': [
         for (final route in widget.routes)
@@ -176,6 +199,7 @@ class _WebNightMapState extends State<NightMap> {
 
   @override
   void dispose() {
+    if (_panHandler != null) _setMapPan = null;
     if (_tapOwner == this) {
       _tapOwner = null;
       _setMapTap = null;

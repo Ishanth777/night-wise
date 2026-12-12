@@ -6,6 +6,7 @@ import '../core/models/models.dart';
 import '../core/theme/theme.dart';
 import '../core/utils/geo.dart';
 import 'score_badge.dart';
+import 'map_navigation.dart';
 
 /// Web fallback map: draws the route geometry and endpoints on a dark canvas
 /// and supports tap-to-drop. The native builds use MapLibre GL.
@@ -21,6 +22,7 @@ class NightMap extends StatelessWidget {
     this.current,
     this.onTap,
     this.follow = false,
+    this.navigation,
   });
 
   final LatLngPoint center;
@@ -32,6 +34,7 @@ class NightMap extends StatelessWidget {
   final LatLngPoint? current;
   final ValueChanged<LatLngPoint>? onTap;
   final bool follow;
+  final MapNavigation? navigation;
 
   @override
   Widget build(BuildContext context) {
@@ -93,8 +96,10 @@ class _Frame {
   }
 
   LatLngPoint unproject(Offset offset) {
-    final lng = (offset.dx - size.width / 2) / size.width * lngSpan * 2 + center.lng;
-    final lat = center.lat - (offset.dy - size.height / 2) / size.height * latSpan * 2;
+    final lng =
+        (offset.dx - size.width / 2) / size.width * lngSpan * 2 + center.lng;
+    final lat =
+        center.lat - (offset.dy - size.height / 2) / size.height * latSpan * 2;
     return LatLngPoint(lat, lng);
   }
 }
@@ -150,7 +155,8 @@ class _MapPainter extends CustomPainter {
           highlightedRouteId == null || route.routeId == highlightedRouteId;
       final path = Path();
       for (var i = 0; i < route.coordinates.length; i++) {
-        final point = frame.project(route.coordinates[i][1], route.coordinates[i][0]);
+        final point =
+            frame.project(route.coordinates[i][1], route.coordinates[i][0]);
         if (i == 0) {
           path.moveTo(point.dx, point.dy);
         } else {

@@ -14,6 +14,7 @@ class NwAppShell extends StatelessWidget {
     required this.current,
     this.maxContentWidth = 1080,
     this.padding = EdgeInsets.zero,
+    this.scrollBody = false,
   });
 
   /// One of: map, community, profile, emergency.
@@ -21,13 +22,20 @@ class NwAppShell extends StatelessWidget {
   final Widget child;
   final double maxContentWidth;
   final EdgeInsetsGeometry padding;
+  final bool scrollBody;
 
   @override
   Widget build(BuildContext context) {
     if (!NwBreakpoints.isWide(context)) {
       return Scaffold(
         backgroundColor: NwColors.canvas,
-        body: SafeArea(child: child),
+        body: SafeArea(
+          child: scrollBody ? SingleChildScrollView(child: child) : child,
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: _MobileNav(current: current),
+        ),
       );
     }
     return Scaffold(
@@ -53,6 +61,65 @@ class NwAppShell extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Primary destinations must remain reachable on a phone. Previously Reports
+/// and Account were hidden behind the map header and secondary screens.
+class _MobileNav extends StatelessWidget {
+  const _MobileNav({required this.current});
+
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = switch (current) {
+      'community' => 1,
+      'emergency' => 2,
+      'profile' => 3,
+      _ => 0,
+    };
+    return NavigationBar(
+      selectedIndex: selected,
+      onDestinationSelected: (index) {
+        switch (index) {
+          case 0:
+            context.go('/home');
+            break;
+          case 1:
+            context.go('/community');
+            break;
+          case 2:
+            context.push('/emergency');
+            break;
+          case 3:
+            context.go('/profile');
+            break;
+        }
+      },
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.map_outlined),
+          selectedIcon: Icon(Icons.map_rounded),
+          label: 'Map',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.forum_outlined),
+          selectedIcon: Icon(Icons.forum_rounded),
+          label: 'Reports',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.sos_outlined),
+          selectedIcon: Icon(Icons.sos_rounded),
+          label: 'SOS',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'Account',
+        ),
+      ],
     );
   }
 }

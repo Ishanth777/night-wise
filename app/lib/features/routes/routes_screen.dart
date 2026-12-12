@@ -57,7 +57,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: const Text('Save'),
           ),
         ],
@@ -127,7 +128,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
           children: [
             Row(
               children: [
-                const Expanded(child: Text('Data & limitations', style: NwText.h2)),
+                const Expanded(
+                    child: Text('Data & limitations', style: NwText.h2)),
                 NwIconButton(
                   icon: Icons.close_rounded,
                   onPressed: () => Navigator.of(sheetContext).pop(),
@@ -147,7 +149,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
                   ),
                 ),
             const NwDataNote(
-              text: 'Scores are environmental estimates from available data, not '
+              text:
+                  'Scores are environmental estimates from available data, not '
                   'guarantees of personal safety. Confidence reflects how much of the '
                   'route had verified signals.',
               icon: Icons.info_outline,
@@ -167,7 +170,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
       case 'notes':
         return 'Scoring notes';
       default:
-        return key.replaceAllMapped(RegExp('[A-Z]'), (m) => ' ${m.group(0)!.toLowerCase()}');
+        return key.replaceAllMapped(
+            RegExp('[A-Z]'), (m) => ' ${m.group(0)!.toLowerCase()}');
     }
   }
 
@@ -196,17 +200,21 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
           ),
           SafeArea(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 0),
+              padding:
+                  EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 0),
               child: Row(
                 children: [
                   NwIconButton(
                     icon: Icons.arrow_back_rounded,
                     tooltip: 'Back to map',
-                    onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+                    onPressed: () =>
+                        context.canPop() ? context.pop() : context.go('/home'),
                   ),
                   const Spacer(),
                   NwPill(
-                    label: async.valueOrNull == null ? 'Comparing routes' : 'Live route data',
+                    label: async.valueOrNull == null
+                        ? 'Comparing routes'
+                        : 'Live route data',
                     icon: async.valueOrNull == null
                         ? Icons.hourglass_top_rounded
                         : Icons.check_circle_outline_rounded,
@@ -254,32 +262,37 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               ),
             )
           else
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: SizedBox(
-                height: MediaQuery.sizeOf(context).height * 0.68,
-                child: _RoutesPanel(
-                  recommendation: async.valueOrNull,
-                  error: async.hasError ? async.error : null,
-                  loading: async.isLoading,
-                  selected: _selected(async.valueOrNull?.routes ?? const []),
-                  selectedId: _selectedId,
-                  saving: _saving,
-                  onSelect: (id) => setState(() => _selectedId = id),
-                  onRetry: () => ref.invalidate(recommendationProvider),
-                  onSave: async.valueOrNull == null
-                      ? null
-                      : () => _saveTrip(async.valueOrNull!),
-                  onSafety: _openSafety,
-                  onStart: async.valueOrNull == null
-                      ? null
-                      : (route) => _startNavigation(async.valueOrNull!, route),
-                  onData: async.valueOrNull == null
-                      ? null
-                      : () => _showDataSheet(async.valueOrNull!),
-                  onHome: () => context.go('/home'),
-                  compact: true,
-                ),
+            DraggableScrollableSheet(
+              // Keep the route and destination visible on arrival. The full
+              // comparison stays one upward drag away instead of permanently
+              // covering most of the map on a phone.
+              initialChildSize: 0.54,
+              minChildSize: 0.30,
+              maxChildSize: 0.90,
+              snap: true,
+              snapSizes: const [0.30, 0.54, 0.90],
+              builder: (context, scrollController) => _RoutesPanel(
+                recommendation: async.valueOrNull,
+                error: async.hasError ? async.error : null,
+                loading: async.isLoading,
+                selected: _selected(async.valueOrNull?.routes ?? const []),
+                selectedId: _selectedId,
+                saving: _saving,
+                onSelect: (id) => setState(() => _selectedId = id),
+                onRetry: () => ref.invalidate(recommendationProvider),
+                onSave: async.valueOrNull == null
+                    ? null
+                    : () => _saveTrip(async.valueOrNull!),
+                onSafety: _openSafety,
+                onStart: async.valueOrNull == null
+                    ? null
+                    : (route) => _startNavigation(async.valueOrNull!, route),
+                onData: async.valueOrNull == null
+                    ? null
+                    : () => _showDataSheet(async.valueOrNull!),
+                onHome: () => context.go('/home'),
+                compact: true,
+                scrollController: scrollController,
               ),
             ),
         ],
@@ -305,6 +318,7 @@ class _RoutesPanel extends StatelessWidget {
     required this.onHome,
     required this.compact,
     this.floating = false,
+    this.scrollController,
   });
 
   final Recommendation? recommendation;
@@ -322,6 +336,7 @@ class _RoutesPanel extends StatelessWidget {
   final VoidCallback onHome;
   final bool compact;
   final bool floating;
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +417,9 @@ class _RoutesPanel extends StatelessWidget {
               ? 'No trip is selected. Pick a destination first.'
               : 'Could not build routes right now.';
       return NwErrorState(
-        title: recommendation == null ? 'Nothing to compare yet' : 'Routes unavailable',
+        title: recommendation == null
+            ? 'Nothing to compare yet'
+            : 'Routes unavailable',
         message: message,
         retryLabel: recommendation == null ? 'Back to map' : 'Try again',
         onRetry: recommendation == null ? onHome : onRetry,
@@ -430,6 +447,7 @@ class _RoutesPanel extends StatelessWidget {
     final summary = selected ?? safest ?? routes.first;
 
     return ListView(
+      controller: scrollController,
       padding: EdgeInsets.fromLTRB(20, compact ? 12 : 20, 20, 18),
       children: [
         Row(
@@ -442,7 +460,9 @@ class _RoutesPanel extends StatelessWidget {
                   Text('ROUTE OPTIONS', style: NwText.eyebrow),
                   const SizedBox(height: 6),
                   Text(
-                    routes.length == 1 ? 'One route tonight' : '${routes.length} routes tonight',
+                    routes.length == 1
+                        ? 'One route tonight'
+                        : '${routes.length} routes tonight',
                     style: NwText.h1,
                   ),
                 ],
@@ -458,7 +478,9 @@ class _RoutesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _TripLine(recommendation: recommendation!, summary: summary),
-        if (safest != null && fastest != null && safest.routeId != fastest.routeId) ...[
+        if (safest != null &&
+            fastest != null &&
+            safest.routeId != fastest.routeId) ...[
           const SizedBox(height: 12),
           _ComparisonBanner(safest: safest, fastest: fastest),
         ],
@@ -477,7 +499,8 @@ class _RoutesPanel extends StatelessWidget {
         ],
         const SizedBox(height: 2),
         NwDataNote(
-          text: '${recommendation!.disclaimer.isEmpty ? AppConfig.disclaimer : recommendation!.disclaimer}'
+          text:
+              '${recommendation!.disclaimer.isEmpty ? AppConfig.disclaimer : recommendation!.disclaimer}'
               '  Tap for data sources and limitations.',
           icon: Icons.dataset_outlined,
           onTap: onData,
@@ -494,7 +517,8 @@ class _TripLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final time = DateFormat('EEE d MMM · HH:mm').format(recommendation.computedFor.toLocal());
+    final time = DateFormat('EEE d MMM · HH:mm')
+        .format(recommendation.computedFor.toLocal());
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -514,7 +538,8 @@ class _TripLine extends StatelessWidget {
           background: NwColors.panel,
         ),
         NwPill(
-          label: '${summary.summary.distanceText} · ${summary.summary.durationText}',
+          label:
+              '${summary.summary.distanceText} · ${summary.summary.durationText}',
           icon: Icons.straighten_rounded,
           color: NwColors.ink,
           background: NwColors.panel,
@@ -531,7 +556,8 @@ class _ComparisonBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extraMin = ((safest.summary.durationS - fastest.summary.durationS) / 60).round();
+    final extraMin =
+        ((safest.summary.durationS - fastest.summary.durationS) / 60).round();
     final delta = safest.summary.safetyScore - fastest.summary.safetyScore;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

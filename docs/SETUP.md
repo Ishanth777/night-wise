@@ -20,7 +20,9 @@ are optional enhancements (see [Credentials](#optional-credentials)).
 
 ```bash
 cd nightwise
-docker compose -f infra/docker-compose.yml up -d
+cp .env.example .env
+# Set unique JWT_SECRET and JWT_REFRESH_SECRET values in .env.
+docker compose --env-file .env -f infra/docker-compose.yml up -d
 docker ps --format '{{.Names}}\t{{.Status}}'
 ```
 
@@ -82,6 +84,19 @@ cd ..
 ./scripts/build-valhalla-tiles.sh
 ```
 
+### Keeping map data current
+
+Run the complete refresh pipeline weekly on the machine that hosts Docker:
+
+```bash
+./scripts/refresh-osm-data.sh
+```
+
+It downloads a fresh Geofabrik extract, rebuilds the PostGIS OSM data and
+Valhalla tiles, then reloads Valhalla. Schedule this command with the host's
+task scheduler (for example, Windows Task Scheduler running Git Bash) rather
+than only restarting containers: a restart alone does not refresh map data.
+
 The ingest job imports real OSM roads, road segments, shops with parsed hours,
 and emergency locations. Expect roughly:
 
@@ -92,6 +107,25 @@ roads 279,096 | segments 357,743 | shops 42,133 | shops with hours 1,581 | emerg
 Streetlights are **not** fabricated; the `streetlights` table remains empty
 until a verified source exists. OSM `lit=yes/24/7/no/down` tags are used as a
 real, lower-confidence fallback.
+
+When you obtain a licensed civic/utility lamp inventory, save it as a Bengaluru
+GeoJSON `FeatureCollection` of `Point` features or a KML point layer, then
+import it explicitly:
+
+```bash
+cd backend
+STREETLIGHTS_GEOJSON_PATH=../data/licensed-streetlights.geojson \
+STREETLIGHTS_SOURCE=bbmp_or_utility STREETLIGHTS_VERIFIED=true \
+npm run ingest:streetlights
+```
+
+The public-domain BBMP zone-wise 2024 KML layers can be used by setting
+`STREETLIGHTS_KML_PATH` instead. Import each zone with its own `STREETLIGHTS_SOURCE`
+value so refreshes replace only that zone's records. Treat these as official
+asset-location evidence, not proof that a lamp is currently working.
+
+The importer replaces records only for the named source, rejects points outside
+the Bengaluru service area, and records the import in `data_sources`.
 
 ## 5. Run the API
 
@@ -187,7 +221,7 @@ inside it additionally requires `RUN_NETWORK_TESTS=1`. Both are set by
 JWT_SECRET="$(openssl rand -hex 32)" \
 JWT_REFRESH_SECRET="$(openssl rand -hex 32)" \
 ALLOWED_ORIGINS="https://app.example.com" \
-docker compose -f infra/docker-compose.yml --profile api up -d --build
+docker compose --env-file .env -f infra/docker-compose.yml --profile api up -d --build
 ```
 
 `backend/Dockerfile` is a multi-stage Node 22 image running as the unprivileged

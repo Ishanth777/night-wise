@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/models/models.dart';
 
@@ -8,6 +9,35 @@ import '../../core/models/models.dart';
 /// user explicitly asks for their location; a soft "last known" probe never
 /// prompts.
 class LocationService {
+  /// Fresh navigation fixes retain accuracy, course and speed. A cached
+  /// position must never move the navigation puck or advance route progress.
+  Stream<Position> navigationFixes() async* {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw StateError('Turn on Location in your phone settings.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw StateError('Allow precise location for NightWise in app settings.');
+    }
+    final settings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.bestForNavigation,
+            distanceFilter: 0,
+            intervalDuration: const Duration(seconds: 1))
+        : const LocationSettings(
+            accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 0);
+    yield* Geolocator.getPositionStream(locationSettings: settings);
+  }
+
+  Future<bool> openSettings() async =>
+      await Geolocator.isLocationServiceEnabled()
+          ? Geolocator.openAppSettings()
+          : Geolocator.openLocationSettings();
+
   Future<LatLngPoint?> lastKnown() async {
     try {
       final pos = await Geolocator.getLastKnownPosition();

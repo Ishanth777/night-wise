@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties. Do not commit key.properties or the keystore.
+# Use a path relative to android/, for example: ../upload-keystore.jks
+storePassword=replace-with-keystore-password
+keyPassword=replace-with-key-password
+keyAlias=upload
+storeFile=../upload-keystore.jks

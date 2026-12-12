@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import '../config/env.js';
 import log from '../lib/logger.js';
 import { getPool } from '../db/pool.js';
 import { parseOpeningHours, type HoursRules } from '../lib/openhours.js';
@@ -311,12 +312,15 @@ async function stampDataSources(r: IngestResult): Promise<void> {
      VALUES ('osm_pbf', 'OpenStreetMap Bengaluru extract (Geofabrik southern-zone → bbox)', 2, 'monthly', now(), 'ok', $1),
             ('osm_poi', 'OSM POIs (shops/amenities/offices, Bengaluru extract)', 2, 'monthly', now(), 'ok', $2)
      ON CONFLICT (key) DO UPDATE
-       SET last_synced_at = now(), last_status='ok',
+       SET last_synced_at = now(), last_status='ok', update_freq='weekly',
            meta = EXCLUDED.meta`,
     [
       JSON.stringify({ roads: r.roads, segments: r.segments }),
       JSON.stringify({ pois: r.shops, hoursKnown: r.poiHoursKnown, emergency: r.emergency }),
     ],
+  );
+  await pool.query(
+    "UPDATE data_sources SET update_freq = 'weekly' WHERE key IN ('osm_pbf', 'osm_poi')",
   );
 }
 

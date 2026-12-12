@@ -25,16 +25,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final session = ref.watch(authControllerProvider).valueOrNull;
     final profileAsync = ref.watch(profileProvider);
     final profile = profileAsync.valueOrNull;
-    final email = profile?.email ?? session?.email ?? 'Signed out';
+    final email = (profile?.email.trim().isNotEmpty == true
+            ? profile!.email.trim()
+            : session?.email.trim()) ??
+        '';
     final displayName = profile?.displayName?.trim();
-    final initials = (displayName?.isNotEmpty == true ? displayName! : email)
-        .substring(0, 1)
-        .toUpperCase();
+    final name = displayName?.isNotEmpty == true
+        ? displayName!
+        : email.isNotEmpty
+            ? email
+            : 'Your account';
+    final initials = name.characters.first.toUpperCase();
     final wide = NwBreakpoints.isWide(context);
 
     final identity = _IdentityCard(
       initials: initials,
-      name: displayName?.isNotEmpty == true ? displayName! : email,
+      name: name,
       email: email,
       profile: profile,
       signedIn: session != null,
@@ -43,14 +49,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? null
         : _SettingsCard(
             settings: profile.settings,
-            onEdit: () => _editSettings(profile.settings),
+            onEdit: _busy ? null : () => _editSettings(profile.settings),
           );
-    final saved = profile == null || profile.savedRoutes.isEmpty
+    final saved = profile == null
         ? null
         : _SavedRoutesCard(
             routes: profile.savedRoutes,
-            onOpen: _openSavedRoute,
-            onDelete: _deleteSavedRoute,
+            onOpen: _busy ? null : _openSavedRoute,
+            onDelete: _busy ? null : _deleteSavedRoute,
           );
 
     final footer = Column(
@@ -101,8 +107,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             _Tile(
               icon: Icons.logout_rounded,
-              title: 'Sign out',
-              subtitle: null,
+              title: 'Log out',
+              subtitle: 'Sign out on this device',
               onTap: _busy ? null : _signOut,
               last: true,
             ),
@@ -120,7 +126,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         const SizedBox(height: 18),
         const NwDataNote(
-          text: 'NightWise safety scores are environmental estimates, not guarantees '
+          text:
+              'NightWise safety scores are environmental estimates, not guarantees '
               'of personal safety. Scores reflect available data and may be incomplete.',
           icon: Icons.info_outline_rounded,
         ),
@@ -130,8 +137,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return NwAppShell(
       current: 'profile',
+      scrollBody: true,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(wide ? 36 : 16, wide ? 28 : 14, wide ? 36 : 16, 8),
+        padding: EdgeInsets.fromLTRB(
+            wide ? 36 : 16, wide ? 28 : 14, wide ? 36 : 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -151,12 +160,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 NwIconButton(
                   icon: Icons.refresh_rounded,
                   tooltip: 'Refresh profile',
-                  onPressed: () => ref.invalidate(profileProvider),
+                  onPressed:
+                      _busy ? null : () => ref.invalidate(profileProvider),
                   size: 44,
                 ),
               ],
             ),
             const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _signOut,
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: Text(_busy ? 'Please wait…' : 'Log out'),
+            ),
+            const SizedBox(height: 14),
+            if (_busy) const LinearProgressIndicator(),
             if (profileAsync.hasError) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -198,7 +215,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         identity,
                         const SizedBox(height: 14),
-                        if (profile == null) const _ProfileSkeleton(),
+                        if (profile == null && profileAsync.isLoading)
+                          const _ProfileSkeleton(),
                         if (settings != null) settings,
                         if (saved != null) ...[
                           const SizedBox(height: 14),
@@ -214,8 +232,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             else ...[
               identity,
               const SizedBox(height: 14),
-              if (profile == null) const _ProfileSkeleton(),
-                        if (settings != null) settings,
+              if (profile == null && profileAsync.isLoading)
+                const _ProfileSkeleton(),
+              if (settings != null) settings,
               if (saved != null) ...[
                 const SizedBox(height: 14),
                 saved,
@@ -242,16 +261,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _deleteSavedRoute(SavedRoute route) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove saved route?'),
+        content: Text('Remove “${route.label}” from your saved routes?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _busy = true);
     try {
       await ref.read(profileRepositoryProvider).deleteSavedRoute(route.id);
+      if (!mounted) return;
       ref.invalidate(profileProvider);
+      _snack('Saved route removed.');
     } catch (error) {
       if (!mounted) return;
-      _snack(error is AppFailure ? error.message : 'Could not remove the saved route.');
+      _snack(error is AppFailure
+          ? error.message
+          : 'Could not remove the saved route.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _editSettings(UserSettings current) async {
+    if (_busy) return;
     final draft = await showDialog<UserSettings>(
       context: context,
       builder: (dialogContext) => _SettingsDialog(initial: current),
@@ -259,7 +303,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (draft == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final saved = await ref.read(profileRepositoryProvider).updateSettings(draft);
+      final saved =
+          await ref.read(profileRepositoryProvider).updateSettings(draft);
       if (!mounted) return;
       ref.read(safetySliderProvider.notifier).state = saved.safetyVsTime;
       ref.read(modeProvider.notifier).state = saved.defaultMode;
@@ -270,7 +315,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _snack('Preference defaults saved.');
     } catch (error) {
       if (!mounted) return;
-      _snack(error is AppFailure ? error.message : 'Could not save preferences.');
+      _snack(
+          error is AppFailure ? error.message : 'Could not save preferences.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -283,14 +329,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out of NightWise?'),
+        content: const Text(
+            'Your saved routes and preferences stay with your account.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Log out')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
     setState(() => _busy = true);
-    await ref.read(authControllerProvider.notifier).logout();
-    if (!mounted) return;
-    setState(() => _busy = false);
-    context.go('/auth');
+    try {
+      await ref.read(authControllerProvider.notifier).logout();
+      if (mounted) context.go('/auth');
+    } catch (_) {
+      if (mounted) _snack('Could not log out securely. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _deleteAccount() async {
+    if (_busy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -307,7 +376,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete forever', style: TextStyle(color: NwColors.danger)),
+            child: const Text('Delete forever',
+                style: TextStyle(color: NwColors.danger)),
           ),
         ],
       ),
@@ -324,7 +394,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            error is AppFailure ? error.message : 'Could not delete the account.',
+            error is AppFailure
+                ? error.message
+                : 'Could not delete the account.',
           ),
         ),
       );
@@ -363,7 +435,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _dialog(
       context,
       title: 'About NightWise',
-      body: 'NightWise reorders walking and vehicle routes by environmental safety '
+      body:
+          'NightWise reorders walking and vehicle routes by environmental safety '
           'signals: lighting, open businesses, footfall, community reports, emergency '
           'access and road quality.\n\n'
           'NightWise safety scores are environmental estimates, not guarantees of '
@@ -371,13 +444,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _dialog(BuildContext context, {required String title, required String body}) {
+  void _dialog(BuildContext context,
+      {required String title, required String body}) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
         content: SingleChildScrollView(
-          child: Text(body, style: NwText.bodyMuted.copyWith(height: 1.6, fontSize: 13)),
+          child: Text(body,
+              style: NwText.bodyMuted.copyWith(height: 1.6, fontSize: 13)),
         ),
         actions: [
           TextButton(
@@ -493,11 +568,17 @@ class _IdentityCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              _DarkStat(label: 'Reports', value: '${profile?.reportsSubmitted ?? 0}'),
-              _DarkStat(label: 'Votes', value: '${profile?.votesCast ?? 0}'),
+              _DarkStat(
+                  label: 'Reports',
+                  value:
+                      profile == null ? '—' : '${profile!.reportsSubmitted}'),
+              _DarkStat(
+                  label: 'Votes',
+                  value: profile == null ? '—' : '${profile!.votesCast}'),
               _DarkStat(
                 label: 'Saved',
-                value: profile == null ? '—' : '${profile!.savedRoutes.length}/2',
+                value:
+                    profile == null ? '—' : '${profile!.savedRoutes.length}/2',
               ),
             ],
           ),
@@ -546,7 +627,7 @@ class _SettingsCard extends StatelessWidget {
   const _SettingsCard({required this.settings, required this.onEdit});
 
   final UserSettings settings;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -574,7 +655,8 @@ class _SettingsCard extends StatelessWidget {
                 ? 'Walking'
                 : 'Driving · ${settings.vehicleType == 'two_wheeler' ? 'two-wheeler' : 'car'}',
           ),
-          _SettingLine(label: 'Avoid steps', value: settings.avoidSteps ? 'On' : 'Off'),
+          _SettingLine(
+              label: 'Avoid steps', value: settings.avoidSteps ? 'On' : 'Off'),
         ],
       ),
     );
@@ -593,9 +675,12 @@ class _SettingLine extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label, style: NwText.small)),
-          Text(
-            value,
-            style: NwText.label.copyWith(fontSize: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: NwText.label.copyWith(fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -611,8 +696,8 @@ class _SavedRoutesCard extends StatelessWidget {
   });
 
   final List<SavedRoute> routes;
-  final ValueChanged<SavedRoute> onOpen;
-  final ValueChanged<SavedRoute> onDelete;
+  final ValueChanged<SavedRoute>? onOpen;
+  final ValueChanged<SavedRoute>? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -628,6 +713,10 @@ class _SavedRoutesCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
+          if (routes.isEmpty)
+            const Text(
+                'No saved routes yet. Save a route from the route options page.',
+                style: NwText.bodyMuted),
           for (final route in routes)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -636,7 +725,7 @@ class _SavedRoutesCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => onOpen(route),
+                  onTap: onOpen == null ? null : () => onOpen!(route),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
                     child: Row(
@@ -673,8 +762,10 @@ class _SavedRoutesCard extends StatelessWidget {
                         IconButton(
                           tooltip: 'Remove saved route',
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                          onPressed: () => onDelete(route),
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              size: 18),
+                          onPressed:
+                              onDelete == null ? null : () => onDelete!(route),
                         ),
                       ],
                     ),
@@ -754,12 +845,14 @@ class _Tile extends StatelessWidget {
                     Text(title, style: NwText.label.copyWith(fontSize: 13)),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(subtitle!, style: NwText.small.copyWith(fontSize: 10.5)),
+                      Text(subtitle!,
+                          style: NwText.small.copyWith(fontSize: 10.5)),
                     ],
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, size: 19, color: NwColors.textMuted),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 19, color: NwColors.textMuted),
             ],
           ),
         ),
@@ -816,8 +909,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           children: [
             Row(
               children: [
-                const Text('Safety vs time', style: NwText.label),
-                const Spacer(),
+                const Expanded(
+                    child: Text('Safety vs time', style: NwText.label)),
                 Text(
                   _slider >= 0.66
                       ? 'Safety'
