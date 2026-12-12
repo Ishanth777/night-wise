@@ -14,8 +14,10 @@ class IndicatorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasData = indicator.status == 'ok' || indicator.status == 'estimated';
-    final color = hasData ? NwTheme.scoreColor(indicator.score) : NwColors.textFaint;
+    final hasData = const {'ok', 'estimated', 'good', 'moderate', 'poor'}
+        .contains(indicator.status);
+    final color =
+        hasData ? NwTheme.scoreColor(indicator.score) : NwColors.textFaint;
     final value = hasData ? indicator.score / 100.0 : 0.0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
@@ -73,7 +75,9 @@ class IndicatorBar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 35),
               child: Text(
-                indicator.basis,
+                indicator.basis == 'shop_hours_google'
+                    ? 'Opening hours from Google Maps'
+                    : indicator.basis.replaceAll('_', ' '),
                 style: const TextStyle(
                   fontFamily: 'Inter',
                   color: NwColors.textMuted,

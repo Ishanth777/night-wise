@@ -76,7 +76,8 @@ export const SCORING: {
 } = {
   modes: {
     walk: {
-      weights: { lights: 0.35, shops: 0.30, activity: 0.20, community: 0.10, emergency: 0.05, road_quality: 0 },
+      // Product priority: open businesses, lighting, emergency access, then other signals.
+      weights: { shops: 0.40, lights: 0.30, emergency: 0.15, activity: 0.10, community: 0.05, road_quality: 0 },
       gamma: 0.45, // reconciled from plan §9.5 worked example & Appendix B golden test
       coverageRadius: 18,
       corridor: 40,
@@ -84,7 +85,7 @@ export const SCORING: {
       saturation: { shopsK: 3.0 },
     },
     vehicle: {
-      weights: { lights: 0.22, shops: 0.18, activity: 0.25, community: 0.15, emergency: 0.10, road_quality: 0.10 },
+      weights: { shops: 0.40, lights: 0.30, emergency: 0.15, activity: 0.06, community: 0.05, road_quality: 0.04 },
       gamma: 0.30,
       coverageRadius: 25,
       corridor: 50,

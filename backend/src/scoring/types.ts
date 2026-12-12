@@ -32,6 +32,7 @@ export interface ShopObservation {
 }
 
 export interface ShopsObservation {
+  source?: 'google' | 'osm';
   items: ShopObservation[];
   total: number;
   hoursKnownCount: number;
@@ -69,6 +70,7 @@ export interface RoadQualityObservation {
 
 /** Raw data one segment carries into the scoring engine. */
 export interface SegmentInput {
+  warnings?: string[];
   id: string;
   index: number;
   lengthM: number;

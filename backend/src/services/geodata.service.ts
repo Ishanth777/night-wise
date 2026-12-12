@@ -13,10 +13,14 @@ import type {
   ActivityObservation, EmergencyObservation, LightObservation, ReportObservation, SegmentInput, ShopsObservation, ShopObservation,
 } from '../scoring/types.js';
 import log from '../lib/logger.js';
+import type { GooglePlacesSession } from '../integrations/google-places.js';
+import { enrichGoogleCorridor } from './google-corridor.service.js';
 
 const SEG_SAMPLE_POINTS = 25;
 
 export interface CorridorRequest {
+  google?: GooglePlacesSession;
+  googleRequestAllowance?: number;
   mode: Mode;
   /** ISO time string — evaluated in IST for open/closed (plan: IST wall clock) */
   at: Date;
@@ -29,6 +33,7 @@ export interface CorridorRequest {
 export async function corridorData(req: CorridorRequest): Promise<SegmentInput[]> {
   const pool = getPool();
   const client = await pool.connect();
+  let inputs: SegmentInput[];
   try {
     const segs = req.segments.map((c) => ({
       geojson: JSON.stringify({ type: 'LineString', coordinates: c }),
@@ -83,10 +88,12 @@ export async function corridorData(req: CorridorRequest): Promise<SegmentInput[]
 
     log.debug({ segments: segs.length, ms: Date.now() - tq, times }, 'corridor queries done');
     await client.query('DROP TABLE IF EXISTS seg_idx');
-    return buildSegmentInputs(segs, req, lights, shops, reports, emergency, roadRows);
+    inputs = buildSegmentInputs(segs, req, lights, shops, reports, emergency, roadRows);
   } finally {
     client.release();
   }
+  return req.google ? enrichGoogleCorridor(inputs, req.segments, req.corridorM, req.at,
+    req.google, req.googleRequestAllowance ?? 3) : inputs;
 }
 
 // ------------------------------------------------------------- lights

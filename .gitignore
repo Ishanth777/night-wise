@@ -35,3 +35,7 @@ app/.flutter-plugins-dependencies
 app/android/key.properties
 app/*.jks
 app/*.keystore
+app/android/maps.properties
+app/ios/Flutter/Maps.xcconfig
+app/google-maps.json
+app/local-config.json

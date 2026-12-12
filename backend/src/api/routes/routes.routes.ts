@@ -25,6 +25,7 @@ routeRoutes.post('/recommend', requireAuth, recommendRateLimit,
         'NightWise is currently Bengaluru-only — this point is outside our mapped area');
     }
     const userId = (req as { user?: { sub: string } }).user?.sub ?? null;
+    if (getEnv().placesConfigured) res.set('Cache-Control', 'no-store');
     const payload = await recommend(routeReq, userId);
     res.json({ data: payload });
   }));

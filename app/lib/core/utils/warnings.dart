@@ -7,6 +7,12 @@ String humanizeWarning(String raw) {
     return 'About $metres m has no verified street lighting.';
   }
   switch (raw) {
+    case 'google_places_partial_coverage':
+      return 'Google Maps data covers sampled stretches; other stretches use available local data.';
+    case 'google_places_budget_limited':
+      return 'Fresh business data is limited right now; some signals use local data.';
+    case 'google_places_unavailable':
+      return 'Google Maps place data is temporarily unavailable; local data is used where available.';
     case 'unverified_lighting':
       return 'Lighting data on this route is not field-verified.';
     case 'low_shop_data_confidence':

@@ -27,9 +27,15 @@ const EnvSchema = z.object({
   SERVICE_BBOX_S: z.coerce.number().default(12.70),
   SERVICE_BBOX_N: z.coerce.number().default(13.25),
 
-  GOOGLE_PLACES_API_KEY: z.string().optional(),
-  PLACES_ENABLED: z.coerce.boolean().default(false),
-  PLACES_MONTHLY_BUDGET_CAP_USD: z.coerce.number().default(20),
+  // Google Places may only be enabled for a corresponding Google-map client.
+  MAP_PROVIDER: z.enum(['osm', 'google']).default('osm'),
+  GOOGLE_PLACES_API_KEY: z.string().trim().optional(),
+  PLACES_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  PLACES_MONTHLY_BUDGET_CAP_USD: z.coerce.number().nonnegative().default(20),
+  // A conservative allowance estimate, not Google's invoice price. Also set Cloud quotas.
+  PLACES_ESTIMATED_COST_PER_REQUEST_USD: z.coerce.number().positive().default(0.1),
+  PLACES_MONTHLY_REQUEST_LIMIT: z.coerce.number().int().nonnegative().default(200),
+  PLACES_MAX_REQUESTS_PER_RECOMMENDATION: z.coerce.number().int().min(4).max(40).default(12),
 
   RATE_LIMIT_GLOBAL_PER_HOUR: z.coerce.number().default(240),
   RATE_LIMIT_RECOMMEND_PER_HOUR_USER: z.coerce.number().default(120),
@@ -55,7 +61,7 @@ export function getEnv(): Env {
     throw new Error(`Invalid environment configuration -> ${issues}`);
   }
   const env = parsed.data as Env;
-  env.placesConfigured = Boolean(env.GOOGLE_PLACES_API_KEY) && env.PLACES_ENABLED;
+  env.placesConfigured = env.MAP_PROVIDER === 'google' && Boolean(env.GOOGLE_PLACES_API_KEY) && env.PLACES_ENABLED;
   env.serviceBbox = {
     w: env.SERVICE_BBOX_W,
     e: env.SERVICE_BBOX_E,

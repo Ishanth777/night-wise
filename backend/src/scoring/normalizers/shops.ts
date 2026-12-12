@@ -62,8 +62,9 @@ export function normalizeShops(
     value,
     conf: confAdj,
     status: value === 0 && obs.total > 0 ? 'limited_data' : status,
-    basis: `shop_hours_${obs.hoursKnownCount > 0 ? 'partial' : 'unknown'}`,
+    basis: obs.source === 'google' ? 'shop_hours_google' : `shop_hours_${obs.hoursKnownCount > 0 ? 'partial' : 'unknown'}`,
     details: {
+      source: obs.source ?? 'osm',
       aRaw: Number(aRaw.toFixed(2)),
       openCount: openNow,
       hoursKnownCount: obs.hoursKnownCount,

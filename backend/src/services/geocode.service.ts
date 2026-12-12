@@ -4,8 +4,10 @@
  * If neither is reachable the endpoint fails honestly (GEOCODER_UNCONFIGURED /
  * EXTERNAL_DATA_ERROR) rather than inventing coordinates.
  */
-import { cacheGet, cacheSet } from '../lib/cache.js';
+import { cacheGet, cacheSet, getRedis } from '../lib/cache.js';
 import log from '../lib/logger.js';
+import { getEnv } from '../config/env.js';
+import { GooglePlacesSession } from '../integrations/google-places.js';
 
 export interface PlaceResult {
   id: string;
@@ -16,6 +18,14 @@ export interface PlaceResult {
 }
 
 export async function searchPlaces(q: string, near?: { lat: number; lng: number }): Promise<PlaceResult[]> {
+  if (getEnv().placesConfigured) {
+    const google = await new GooglePlacesSession(1).search(q, near);
+    if (google !== null) return google.map((place) => ({
+      id: `google_${place.id}`, name: place.displayName?.text ?? q,
+      lat: place.location.latitude, lng: place.location.longitude,
+      type: place.primaryType ?? '',
+    }));
+  }
   const key = `geo:${q.toLowerCase()}:${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ''}`;
   const cached = await cacheGet(key);
   if (cached) return JSON.parse(cached) as PlaceResult[];
@@ -79,6 +89,15 @@ async function fetchPhoton(q: string, near?: { lat: number; lng: number }): Prom
 
 async function fetchNominatim(q: string, near?: { lat: number; lng: number }): Promise<PlaceResult[]> {
   const base = process.env.NOMINATIM_URL!;
+  // The public service permits at most one request/second across this app.
+  // Redis makes this shared across API workers; fail closed if unavailable.
+  if (new URL(base).hostname === 'nominatim.openstreetmap.org') {
+    const redis = getRedis();
+    if (!redis || redis.status !== 'ready' ||
+        !await redis.set('geocoder:nominatim:public:slot', '1', 'PX', 1100, 'NX')) {
+      throw new Error('Public place search is busy or its rate limiter is unavailable. Retry shortly.');
+    }
+  }
   const viewbox = near
     ? `&viewbox=${near.lng - 0.08},${near.lat + 0.08},${near.lng + 0.08},${near.lat - 0.08}&bounded=1`
     : '';

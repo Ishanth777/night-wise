@@ -1,5 +1,11 @@
 # NightWise
 
+The map uses MapLibre with OpenStreetMap tiles. Businesses, opening hours,
+roads and emergency facilities come from the local OSM dataset; destination
+search uses Photon/Nominatim. Google Places is disabled for this map.
+See [OpenStreetMap setup](docs/OPENSTREETMAP_SETUP.md) for configuration and
+the current scoring priorities.
+
 Safety-aware night navigation for Bengaluru. NightWise generates real walking and
 vehicle routes, then re-ranks them by environmental safety signals — street
 lighting, open businesses, street activity, community reports and emergency
@@ -13,7 +19,7 @@ access — instead of choosing on speed alone.
 
 | Part | Stack | Location |
 |---|---|---|
-| Mobile app | Flutter 3.47 / Dart 3.13, Riverpod, go_router, Dio, MapLibre GL | `app/` |
+| Mobile app | Flutter 3.47 / Dart 3.13, Riverpod, go_router, Dio, MapLibre / OpenStreetMap | `app/` |
 | API | Node 20+ / Express 4 / TypeScript, Zod, JWT + rotating refresh tokens | `backend/` |
 | Data | PostgreSQL 16 + PostGIS 3.4, OSM ingest, IST-aware opening-hours evaluator | `backend/src/db`, `backend/src/jobs` |
 | Routing | Self-hosted Valhalla (pedestrian + auto) with a custom re-ranking pipeline | `infra/`, `backend/src/services/ranking.service.ts` |
@@ -40,7 +46,7 @@ to the Bengaluru service area, and verified on this machine:
 ## Architecture
 
 ```
-Flutter app (Android / iOS; web canvas preview)
+Flutter app (Android / iOS / web; OpenStreetMap display)
         │ HTTPS/JSON
         ▼
 Express API ──► auth, rate limits, validation, error matrix
@@ -95,11 +101,17 @@ flutter run --dart-define=NIGHTWISE_API_URL=http://192.168.1.10:3000/api
 The API is at `http://localhost:3000`; `GET /api/health` should return
 `{"ok":true}`.
 
+If another project already uses port 3000, set `PORT=3001` in `backend/.env`
+and add `"NIGHTWISE_API_URL": "http://localhost:3001/api"` to the local
+`app/local-config.json` file (copy `app/local-config.example.json`). Restart the API and run Flutter with
+`--dart-define-from-file=local-config.json`. Changes to that file require a full
+Flutter restart. Docker's infrastructure containers do not start the Node API;
+run `npm run dev` in `backend` as shown above.
+
 ### Web preview
 
-If no Android/iOS toolchain is available, the release web build is a supported
-fallback. It uses the same API and shows an honest "Map preview (web)" canvas
-instead of native MapLibre:
+The web build uses the same API and renders OpenStreetMap through MapLibre.
+No map API key is needed. For the default API port:
 
 ```bash
 cd app && flutter build web --release
@@ -147,12 +159,11 @@ cd app && flutter analyze && flutter test && flutter build web --release
   is labelled `osm` / "not field-verified"; confidence is reduced. Scores are
   often in the 30–45 range as a result — this is deliberate honesty, not a bug.
 - **Shop hours are sparse.** 1,581 of 42,133 shops have parseable OSM hours;
-  unknown hours are never treated as closed (FR-202). Google Places augmentation
-  is supported but disabled without an API key (budget cap is enforced when on).
-- **Web map is a preview.** `maplibre_gl_web` 0.21 does not compile on Flutter
-  3.47 (it still uses `ui.platformViewRegistry`). Native Android/iOS use real
-  MapLibre; web draws route geometry on a dark canvas. See
-  `app/packages/maplibre_gl_web_stub/README.md`.
+  unknown hours are never treated as closed (FR-202). These are mapped hours,
+  not a live confirmation that a business is operating.
+- **Google Places is disabled with the OSM map.** The server's `MAP_PROVIDER=osm`
+  setting blocks Google lookups even when a key and enabled flag are present.
+  See [OpenStreetMap setup](docs/OPENSTREETMAP_SETUP.md).
 - **Bengaluru only.** Both client and server reject points outside the mapped
   bounding box (`OUT_OF_SERVICE_AREA`).
 - **iOS/Android builds** require the platform toolchains; the web release build

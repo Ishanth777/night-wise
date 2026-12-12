@@ -197,7 +197,7 @@ function buildSegmentWarnings(
   indicators: Partial<Record<IndicatorKey, IndicatorOutput>>,
   score: number,
 ): string[] {
-  const warnings: string[] = [];
+  const warnings: string[] = [...(seg.warnings ?? [])];
   const lights = indicators.lights;
   const shops = indicators.shops;
 

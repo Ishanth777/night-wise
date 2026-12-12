@@ -1,5 +1,8 @@
 # API keys & data checklist
 
+The current app uses OpenStreetMap display and compatible data sources.
+No Google key is required. See [OpenStreetMap setup](OPENSTREETMAP_SETUP.md).
+
 Everything NightWise needs to run locally is already in this repository except
 two JWT secrets. This page lists every external dependency, which ones are
 optional, and what to fill in before a shared deployment.
@@ -69,10 +72,11 @@ cd .. && ./scripts/build-valhalla-tiles.sh
 |---|---|---|
 | **Photon** geocoder | `PHOTON_URL` | Falls back to public Nominatim |
 | **Nominatim** geocoder | `NOMINATIM_URL`, `NOMINATIM_APP_NAME` | Required for place search unless Photon is set; public instance needs a descriptive app name and low request rate |
-| **Google Places** | `GOOGLE_PLACES_API_KEY`, `PLACES_ENABLED=true`, `PLACES_MONTHLY_BUDGET_CAP_USD` | Disabled-safe: OSM opening hours + category priors are used; data-health text says so |
+| **Google Places API (New)** | Retained server integration; blocked by `MAP_PROVIDER=osm` | Not used with this map; leave `PLACES_ENABLED=false` |
 | **Allowed browser origins** (production) | `ALLOWED_ORIGINS` | Development allows all origins; production needs a comma-separated list |
 
-No payment or account is needed for the app to run. There is currently **no
+The OSM/Valhalla backend and MapLibre display run without a Google account.
+Keep `MAP_PROVIDER=osm` and `PLACES_ENABLED=false`. There is currently **no
 verified Bengaluru streetlight API/dataset**; the `streetlights` table stays
 empty and OSM `lit=*` tags are used with reduced confidence instead.
 
@@ -81,9 +85,9 @@ empty and OSM `lit=*` tags are used with reduced confidence instead.
 | Purpose | Endpoint | Requires |
 |---|---|---|
 | Walking/vehicle candidates | `POST {VALHALLA_URL}/route` | local Valhalla container |
-| Place search | `GET /api/places/search` → Photon or Nominatim | network (unless Photon/local) |
-| Shop-hours augmentation | Google Places (optional, behind budget cap) | key + `PLACES_ENABLED=true` |
-| Map tiles (native map) | OSM raster tiles configured in the app | network |
+| Place search | `GET /api/places/search` → Photon/Nominatim | no key |
+| Business hours / emergency listings | Local OSM data in PostgreSQL | ingested OSM extract |
+| Map display | MapLibre with OpenStreetMap tiles | no key; visible attribution |
 
 ## 5. Service ports
 

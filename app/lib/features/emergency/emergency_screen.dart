@@ -78,7 +78,7 @@ class EmergencyScreen extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           'From ${anchor.lat.toStringAsFixed(4)}, '
-                          '${anchor.lng.toStringAsFixed(4)} · OpenStreetMap',
+                          '${anchor.lng.toStringAsFixed(4)}',
                           style: NwText.small,
                         ),
                         const SizedBox(height: 12),
@@ -98,8 +98,8 @@ class EmergencyScreen extends ConsumerWidget {
                             final hospitals = places.where((p) => p.type != 'police').toList();
                             if (places.isEmpty) {
                               return const NwDataNote(
-                                text: 'No verified police stations or hospitals were found '
-                                    'within 1.5 km in our OpenStreetMap dataset. This does not '
+                                text: 'No police stations or hospitals were found '
+                                    'within 1.5 km in the available listings. This does not '
                                     'mean none exist — call 112 if you need help.',
                                 icon: Icons.info_outline_rounded,
                               );
@@ -107,6 +107,13 @@ class EmergencyScreen extends ConsumerWidget {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(places.any((place) => place.source == 'google')
+                                      ? 'Service listings from Google Maps'
+                                      : 'Service listings from OpenStreetMap',
+                                    style: const TextStyle(fontSize: 12)),
+                                ),
                                 if (police.isNotEmpty) ...[
                                   _GroupTitle('Police stations', count: police.length),
                                   for (final place in police)

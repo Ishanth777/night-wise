@@ -235,6 +235,8 @@ class RouteOption {
       };
 
   bool get hasLimitedLightingData => streetlightProvenance != 'verified';
+  bool get usesGooglePlaces => segments.any((segment) =>
+      segment.indicators.values.any((indicator) => indicator.basis.contains('google')));
 
   factory RouteOption.fromJson(Map<String, dynamic> j) {
     final geom = (j['geometry'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -310,6 +312,7 @@ class EmergencyPlace {
     required this.distanceM,
     required this.lat,
     required this.lng,
+    this.source = 'osm',
   });
 
   final int id;
@@ -320,6 +323,7 @@ class EmergencyPlace {
   final int distanceM;
   final double lat;
   final double lng;
+  final String source;
 
   String get displayName => name?.trim().isNotEmpty == true
       ? name!
@@ -328,6 +332,7 @@ class EmergencyPlace {
           : 'Hospital';
 
   factory EmergencyPlace.fromJson(Map<String, dynamic> j) => EmergencyPlace(
+        source: '${j['source'] ?? 'osm'}',
         id: _i(j['id']),
         type: '${j['type']}',
         name: j['name'] as String?,

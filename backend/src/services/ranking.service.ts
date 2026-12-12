@@ -14,6 +14,9 @@ import { cacheGet, cacheSet } from '../lib/cache.js';
 import { archiveRouteDetails } from '../repositories/routes.repo.js';
 import log from '../lib/logger.js';
 import type { RecommendRequest } from '../api/schemas/index.js';
+import { getEnv } from '../config/env.js';
+import { GooglePlacesSession } from '../integrations/google-places.js';
+import { haversineM } from '../lib/geo.js';
 
 const DISCLAIMER =
   'NightWise safety scores are environmental estimates based on available indicators, not guarantees of personal safety.';
@@ -56,8 +59,11 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   const t0 = Date.now();
   const at = new Date(req.departureTime); // zod returns string; scoring uses Date
   const cacheKey = recCacheKey(req, at);
+  const env = getEnv();
+  const google = env.placesConfigured ? new GooglePlacesSession() : undefined;
 
-  const cachedRaw = await cacheGet(cacheKey);
+  // Google opening-hours content is request-scoped; do not persist it in Redis or route archives.
+  const cachedRaw = google ? null : await cacheGet(cacheKey);
   if (cachedRaw) {
     const payload = JSON.parse(cachedRaw) as RecommendationPayload;
     payload.meta = { ...payload.meta, cache: 'HIT' };
@@ -78,7 +84,7 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
     const segments = await corridorForCandidate(candidates[i], req.mode, {
       lightRadiusM: cfg.coverageRadius,
       corridorM: cfg.corridor,
-    }, at);
+    }, at, google, Math.max(1, Math.floor(env.PLACES_MAX_REQUESTS_PER_RECOMMENDATION / candidates.length)));
     const scored = scoreRoute(segments, { mode: req.mode, at, darkHours: isDark(at) });
     evaluated.push({ idx: i, candidate: candidates[i], scored });
   }
@@ -127,12 +133,12 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   };
 
   // plan §11.2: identical (mode+OD rounded+time bucket) requests collapse
-  await cacheSet(cacheKey, JSON.stringify({ ...payload, meta: { ...payload.meta, took: 0 } }), 600);
+  if (!google) await cacheSet(cacheKey, JSON.stringify({ ...payload, meta: { ...payload.meta, took: 0 } }), 600);
   // Plan §11.1: `GET /routes/:routeId` must keep working after the 10-minute
   // recommendation cache expires. Archival is best-effort so a storage hiccup
   // never breaks the core recommend call.
   try {
-    await archiveRouteDetails(payload.routes, {
+    if (!google) await archiveRouteDetails(payload.routes, {
       userId,
       mode: payload.mode,
       computedFor: payload.computedFor,
@@ -154,10 +160,14 @@ async function corridorForCandidate(
   mode: Mode,
   params: { lightRadiusM: number; corridorM: number },
   at: Date,
+  google?: GooglePlacesSession,
+  googleRequestAllowance?: number,
 ) {
   const coords = c.geometry.map((p) => [Number(p[0]), Number(p[1])]);
   const segments = splitAt250(coords);
   return corridorData({
+    google,
+    googleRequestAllowance,
     mode,
     at,
     segments,
@@ -185,16 +195,6 @@ function splitAt250(coords: number[][]): number[][][] {
   }
   if (cur.length >= 2) segs.push(cur);
   return segs;
-}
-
-function haversineM(a: number[], b: number[]): number {
-  const R = 6371000, rad = Math.PI / 180;
-  const dLat = (b[1] - a[1]) * rad;
-  const dLng = (b[0] - a[0]) * rad;
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 function isDark(at: Date): boolean {
@@ -272,7 +272,9 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
     warnings: o.warnings,
     dataHealth: {
       streetlightProvenance: mostCommonLightsProvenance(o),
-      notes: 'Per-segment data provenance and decision traces in route details.',
+      notes: getEnv().placesConfigured
+        ? 'Google Maps Places is queried on sampled stretches. Other stretches use available local data; check warnings and per-stretch sources. Fresh place data is not archived.'
+        : 'Per-segment data provenance and decision traces in route details.',
     },
   };
 }
@@ -316,7 +318,12 @@ function buildDataHealth(routes: Array<RouteOptionDto>): Record<string, unknown>
       prov === 'verified'
         ? 'verified lamp-post data on these routes'
         : 'partial — no verified lamp-post dataset confirmed for Bengaluru yet (plan §6.3); OSM lit tags and class priors used where available',
-    poiHourCoverage: 'OSM opening_hours + category priors; Google Places augmentation not configured (no API key)',
+    poiHourCoverage: getEnv().placesConfigured
+      ? 'Google Maps Places opening hours on sampled stretches; OSM hours and category priors in gaps. Sampling is bounded and is not a complete business inventory.'
+      : 'OSM opening_hours + category priors; Google Places disabled or no key configured',
+    businessPriority: 'Open businesses > street lighting > emergency access > other signals',
+    googleMapsAttribution: getEnv().placesConfigured ? 'Google Maps' : undefined,
+    googlePlacesWarnings: [...new Set(routes.flatMap((route) => route.warnings.filter((warning) => warning.startsWith('google_places_'))))],
     notes:
       'Unknown or unverified data lowers score confidence; it is never treated as closed or dangerous (plan FR-202). ' +
       'Long zero-data stretches are capped honestly (plan §9.8).',
@@ -327,7 +334,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 86400e3)}:${Math.floor((ist.getUTCHours() * 60 + ist.getUTCMinutes()) / 10)}`;
-  return `rec:${req.mode}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
+  return `rec:business-first-v2:${req.mode}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
 }
 
 /**
@@ -336,6 +343,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
  */
 function routeIdFor(e: Evaluated, mode: Mode): string {
   return `rt_${createHash('sha256')
+    .update(getEnv().placesConfigured ? 'business-first-v2-google-live' : 'business-first-v2-local')
     .update(mode)
     .update(JSON.stringify(e.candidate.geometry))
     .digest('hex')

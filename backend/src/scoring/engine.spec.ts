@@ -127,6 +127,25 @@ describe('community reports — §9.4 sybil dampening + decay', () => {
 });
 
 describe('engine — route-level behavior', () => {
+  it.each(['walk', 'vehicle'] as const)('prioritizes businesses, then lights, then emergency access in %s mode', (mode) => {
+    const baseline = makeSegment({ id: 'priority', index: 0, lengthM: 200,
+      lights: { count: 20, verifiedCount: 20, estCount: 0, sampledPoints: 20, coveredPoints: 0,
+        maxGapM: 200, provenance: 'verified', maxAgeDays: 1 },
+      shops: { total: 20, hoursKnownCount: 20, unknownCount: 0, nearestOpenM: null,
+        items: Array.from({ length: 20 }, () => ({ category: 'pharmacy', open: false,
+          hoursProvenance: 'verified', weight: 1, distanceToRouteM: 20 })) },
+      emergency: { nearestPoliceM: 2000, nearestHospitalM: 2000, provenance: 'official' },
+    });
+    const score = (segment: SegmentInput) => scoreSegments([segment], { ...ctxWalk, mode }).segments[0].score;
+    const businessScore = score({ ...baseline, shops: { ...baseline.shops!,
+      items: baseline.shops!.items.map((item) => ({ ...item, open: true })) } });
+    const lightScore = score({ ...baseline, lights: { ...baseline.lights!, coveredPoints: 20 } });
+    const emergencyScore = score({ ...baseline,
+      emergency: { nearestPoliceM: 100, nearestHospitalM: 100, provenance: 'official' } });
+    expect(businessScore).toBeGreaterThan(lightScore);
+    expect(lightScore).toBeGreaterThan(emergencyScore);
+    expect(emergencyScore).toBeGreaterThan(score(baseline));
+  });
   it('low-data void stretch triggers the honest cap (§9.8, Appendix B-2 scenario)', () => {
     const segs = [0, 1, 2].map((i) => makeSegment({
       id: `v${i}`, index: i, lengthM: 300,

@@ -61,6 +61,7 @@ services:
       NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
       NOMINATIM_APP_NAME: ${NOMINATIM_APP_NAME:-nightwise}
       PHOTON_URL: ${PHOTON_URL:-}
+      MAP_PROVIDER: ${MAP_PROVIDER:-osm}
       PLACES_ENABLED: ${PLACES_ENABLED:-false}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}

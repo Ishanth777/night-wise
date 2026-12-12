@@ -2,6 +2,7 @@
 import { getPool } from '../db/pool.js';
 
 export interface EmergencyDto {
+  source?: 'google' | 'osm';
   id: number;
   type: string;
   name: string | null;

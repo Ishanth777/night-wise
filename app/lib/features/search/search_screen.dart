@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,17 +19,29 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _query = TextEditingController();
   final _focus = FocusNode();
-  Timer? _debounce;
   List<PlaceResult> _results = const [];
   bool _loading = false;
+  bool _submitted = false;
   String? _error;
   int _requestSeq = 0;
 
   static const _popular = <(String, String, IconData)>[
     ('MG Road Metro Station', 'MG Road · Bengaluru', Icons.train_outlined),
-    ('Koramangala 5th Block', 'Koramangala · Bengaluru', Icons.local_cafe_outlined),
-    ('Indiranagar 100 Feet Road', 'Indiranagar · Bengaluru', Icons.restaurant_outlined),
-    ('Bengaluru City Railway Station', 'Majestic · Bengaluru', Icons.directions_railway_outlined),
+    (
+      'Koramangala 5th Block',
+      'Koramangala · Bengaluru',
+      Icons.local_cafe_outlined
+    ),
+    (
+      'Indiranagar 100 Feet Road',
+      'Indiranagar · Bengaluru',
+      Icons.restaurant_outlined
+    ),
+    (
+      'Bengaluru City Railway Station',
+      'Majestic · Bengaluru',
+      Icons.directions_railway_outlined
+    ),
   ];
 
   @override
@@ -42,30 +52,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _focus.dispose();
     _query.dispose();
     super.dispose();
   }
 
   void _onChanged(String value) {
-    _debounce?.cancel();
-    final text = value.trim();
-    setState(() => _error = null);
-    if (text.length < 2) {
-      setState(() {
-        _results = const [];
-        _loading = false;
-      });
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 420), () => _search(text));
+    // Public Nominatim permits submitted searches, not autocomplete queries.
+    ++_requestSeq;
+    setState(() {
+      _error = null;
+      _results = const [];
+      _loading = false;
+      _submitted = false;
+    });
   }
 
   Future<void> _search(String text) async {
     final seq = ++_requestSeq;
     setState(() {
       _loading = true;
+      _submitted = true;
       _error = null;
     });
     try {
@@ -122,7 +129,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 validator: (value) {
                   final parsed = double.tryParse(value?.trim() ?? '');
                   if (parsed == null) return 'Enter a decimal number';
-                  if (parsed < -90 || parsed > 90) return 'Latitude must be −90 to 90';
+                  if (parsed < -90 || parsed > 90) {
+                    return 'Latitude must be −90 to 90';
+                  }
                   return null;
                 },
               ),
@@ -140,7 +149,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 validator: (value) {
                   final parsed = double.tryParse(value?.trim() ?? '');
                   if (parsed == null) return 'Enter a decimal number';
-                  if (parsed < -180 || parsed > 180) return 'Longitude must be −180 to 180';
+                  if (parsed < -180 || parsed > 180) {
+                    return 'Longitude must be −180 to 180';
+                  }
                   return null;
                 },
               ),
@@ -211,7 +222,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         NwIconButton(
                           icon: Icons.arrow_back_rounded,
                           tooltip: 'Back',
-                          onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+                          onPressed: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/home'),
                           size: 44,
                         ),
                         const Spacer(),
@@ -262,11 +275,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _loading || _query.text.trim().length < 2
+                          ? null
+                          : () => _search(_query.text.trim()),
+                      icon: const Icon(Icons.search_rounded),
+                      label: const Text('Search'),
+                    ),
+                  ),
                   if (_loading)
                     const LinearProgressIndicator(minHeight: 2)
                   else
                     const SizedBox(height: 2),
                   const SizedBox(height: 8),
+                  if (_results.isNotEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('Place results © OpenStreetMap contributors',
+                          style: TextStyle(fontSize: 12)),
+                    ),
                   Expanded(child: _body()),
                 ],
               ),
@@ -299,7 +328,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: NwCard(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 onTap: () {
                   _query.text = '${place.$1}, Bengaluru';
                   _focus.unfocus();
@@ -332,18 +362,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         ],
                       ),
                     ),
-                    const Icon(Icons.north_west_rounded, size: 16, color: NwColors.textMuted),
+                    const Icon(Icons.north_west_rounded,
+                        size: 16, color: NwColors.textMuted),
                   ],
                 ),
               ),
             ),
           const SizedBox(height: 8),
           const NwDataNote(
-            text: 'Search uses OpenStreetMap place data with Photon/Nominatim '
-                'geocoding. You can also drop a pin on the map from the home screen.',
+            text:
+                'Search for a place or drop a pin on the map from the home screen.',
             icon: Icons.travel_explore_rounded,
           ),
         ],
+      );
+    }
+    if (!_submitted) {
+      return const NwDataNote(
+        text: 'Press Search or Enter to find matching places.',
+        icon: Icons.search_rounded,
       );
     }
     if (_results.isEmpty && !_loading) {
@@ -374,7 +411,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   color: NwColors.accentSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.place_outlined, size: 18, color: NwColors.ink),
+                child: const Icon(Icons.place_outlined,
+                    size: 18, color: NwColors.ink),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -397,7 +435,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: NwColors.textMuted),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 20, color: NwColors.textMuted),
             ],
           ),
         );

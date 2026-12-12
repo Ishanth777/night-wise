@@ -15,11 +15,11 @@ class SafetyDetailsScreen extends ConsumerWidget {
   final RouteOption route;
 
   static const _order = [
-    'lights',
     'shops',
+    'lights',
+    'emergency',
     'activity',
     'community',
-    'emergency',
     'road_quality',
   ];
 
@@ -202,8 +202,8 @@ class SafetyDetailsScreen extends ConsumerWidget {
                                 : NwColors.accentSoft,
                             border: route.hasLimitedLightingData,
                           ),
-                          const NwPill(
-                            label: 'hours: OSM + known gaps',
+                          NwPill(
+                            label: route.usesGooglePlaces ? 'hours: Google Maps + known gaps' : 'hours: OSM + known gaps',
                             icon: Icons.schedule_rounded,
                           ),
                           const NwPill(
@@ -212,6 +212,9 @@ class SafetyDetailsScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
+                      if (route.usesGooglePlaces)
+                        const Padding(padding: EdgeInsets.only(top: 10),
+                          child: Text('Business and facility data from Google Maps', style: TextStyle(fontSize: 12))),
                       if (route.dataNotes.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(route.dataNotes, style: NwText.small),
