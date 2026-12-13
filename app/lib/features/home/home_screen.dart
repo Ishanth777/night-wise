@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../core/config.dart';
 import '../../core/models/models.dart';
@@ -23,6 +24,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _locating = false;
   bool _finding = false;
   bool _pickingStartOnMap = false;
+  bool _pickingDestinationOnMap = false;
   String? _error;
 
   @override
@@ -79,6 +81,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _setDestination(PlaceResult place) {
     setState(() {
       _pickingStartOnMap = false;
+      _pickingDestinationOnMap = false;
       _error = null;
     });
     ref.read(destinationProvider.notifier).state = place;
@@ -183,7 +186,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         setState(() => _pickingStartOnMap = false);
         _snack('Start point set to the Bengaluru map centre.');
       case 'map':
-        setState(() => _pickingStartOnMap = true);
+        setState(() {
+          _pickingStartOnMap = true;
+          _pickingDestinationOnMap = false;
+        });
         _snack('Tap the map to set your start point.');
     }
   }
@@ -405,6 +411,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               origin: start,
               destination: destination?.point,
               onTap: (point) {
+                if (!_pickingStartOnMap && !_pickingDestinationOnMap) {
+                  return;
+                }
+                if (!AppConfig.inServiceArea(point.lat, point.lng)) {
+                  _snack('That point is outside the Bengaluru service area.');
+                  return;
+                }
                 if (_pickingStartOnMap) {
                   ref.read(originProvider.notifier).state = point;
                   setState(() => _pickingStartOnMap = false);
@@ -422,36 +435,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          if (_pickingStartOnMap)
+          if (_pickingStartOnMap || _pickingDestinationOnMap)
             SafeArea(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 76, 14, 0),
-                  child: Material(
-                    color: NwColors.ink,
-                    borderRadius: BorderRadius.circular(NwRadii.chip),
-                    child: Padding(
-                      padding: const EdgeInsets.only(
-                          left: 14, top: 8, right: 6, bottom: 8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.touch_app_outlined,
-                              color: NwColors.onDark, size: 18),
-                          const SizedBox(width: 8),
-                          const Text('Tap the map to set your start',
-                              style: TextStyle(color: NwColors.onDark)),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'Cancel map selection',
-                            onPressed: () =>
-                                setState(() => _pickingStartOnMap = false),
-                            icon: const Icon(Icons.close_rounded,
+                  child: PointerInterceptor(
+                    child: Material(
+                      color: NwColors.ink,
+                      borderRadius: BorderRadius.circular(NwRadii.chip),
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                            left: 14, top: 8, right: 6, bottom: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.touch_app_outlined,
                                 color: NwColors.onDark, size: 18),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                                _pickingStartOnMap
+                                    ? 'Tap the map to set your start'
+                                    : 'Tap the map to set your destination',
+                                style: const TextStyle(color: NwColors.onDark)),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip: 'Cancel map selection',
+                              onPressed: () => setState(() {
+                                _pickingStartOnMap = false;
+                                _pickingDestinationOnMap = false;
+                              }),
+                              icon: const Icon(Icons.close_rounded,
+                                  color: NwColors.onDark, size: 18),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -479,30 +499,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: _BrandCapsule(onInfo: _showHowItWorks),
+                          child: PointerInterceptor(
+                            child: _BrandCapsule(onInfo: _showHowItWorks),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    NwIconButton(
-                      icon: Icons.my_location_rounded,
-                      tooltip: 'Use my location',
-                      busy: _locating,
-                      onPressed: _acquireLocation,
-                    ),
-                    const SizedBox(width: 8),
-                    NwIconButton(
-                      icon: Icons.sos_outlined,
-                      tooltip: 'Emergency',
-                      dark: true,
-                      filledColor: NwColors.ink,
-                      onPressed: () => context.push('/emergency', extra: start),
-                    ),
-                    const SizedBox(width: 8),
-                    NwIconButton(
-                      icon: Icons.person_outline_rounded,
-                      tooltip: 'Profile',
-                      onPressed: () => context.push('/profile'),
+                    PointerInterceptor(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          NwIconButton(
+                            icon: Icons.my_location_rounded,
+                            tooltip: 'Use my location',
+                            busy: _locating,
+                            onPressed: _acquireLocation,
+                          ),
+                          const SizedBox(width: 8),
+                          NwIconButton(
+                            icon: Icons.sos_outlined,
+                            tooltip: 'Emergency',
+                            dark: true,
+                            filledColor: NwColors.ink,
+                            onPressed: () =>
+                                context.push('/emergency', extra: start),
+                          ),
+                          const SizedBox(width: 8),
+                          NwIconButton(
+                            icon: Icons.person_outline_rounded,
+                            tooltip: 'Profile',
+                            onPressed: () => context.push('/profile'),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -517,7 +547,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: EdgeInsets.only(left: wide ? 24 : 14, bottom: 40),
-                  child: const NwFloatingRail(current: 'map'),
+                  child: PointerInterceptor(
+                    child: const NwFloatingRail(current: 'map'),
+                  ),
                 ),
               ),
             ),
@@ -529,7 +561,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               right: 24,
               bottom: 24,
               width: 408,
-              child: _PlannerCard(
+              child: PointerInterceptor(
+                child: _PlannerCard(
                 origin: origin,
                 destination: destination,
                 start: start,
@@ -540,8 +573,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 error: _error,
                 finding: _finding,
                 onStart: _openStartSheet,
-                onDestination: () => context.push('/search').then((_) {
-                  if (mounted) setState(() => _error = null);
+                onDestination: () => context.push<String>('/search').then((result) {
+                  if (!mounted) return;
+                  setState(() {
+                    _error = null;
+                    if (result == 'pick_on_map') {
+                      _pickingStartOnMap = false;
+                      _pickingDestinationOnMap = true;
+                    }
+                  });
                 }),
                 onClearDestination: () =>
                     ref.read(destinationProvider.notifier).state = null,
@@ -555,6 +595,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onTime: _pickDeparture,
                 onFind: _findRoutes,
                 onInfo: _showHowItWorks,
+                ),
               ),
             )
           else
@@ -566,7 +607,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               maxChildSize: 0.88,
               snap: true,
               snapSizes: const [0.22, 0.30, 0.58, 0.88],
-              builder: (context, scrollController) => NwSheet(
+              builder: (context, scrollController) => PointerInterceptor(
+                child: NwSheet(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
                 expand: true,
                 child: SingleChildScrollView(
@@ -601,6 +643,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
+            ),
             ),
 
           if (!wide)

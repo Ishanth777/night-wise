@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config.dart';
 import '../../core/errors/app_failure.dart';
@@ -20,10 +24,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _query = TextEditingController();
   final _focus = FocusNode();
   List<PlaceResult> _results = const [];
+  List<PlaceResult> _recent = const [];
   bool _loading = false;
   bool _submitted = false;
   String? _error;
   int _requestSeq = 0;
+  Timer? _debounce;
+
+  static const _recentKey = 'nw_recent_searches';
 
   static const _popular = <(String, String, IconData)>[
     ('MG Road Metro Station', 'MG Road · Bengaluru', Icons.train_outlined),
@@ -47,28 +55,75 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _loadRecent();
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  Future<void> _loadRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_recentKey) ?? const [];
+    final loaded = <PlaceResult>[];
+    for (final item in raw) {
+      try {
+        final json = jsonDecode(item) as Map<String, dynamic>;
+        loaded.add(PlaceResult.fromJson(json));
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _recent = loaded);
+  }
+
+  Future<void> _saveRecent(PlaceResult place) async {
+    final updated = <PlaceResult>[
+      place,
+      ..._recent.where((r) =>
+          r.id != place.id &&
+          !(r.name == place.name &&
+              (r.lat - place.lat).abs() < 0.0002 &&
+              (r.lng - place.lng).abs() < 0.0002)),
+    ].take(8).toList();
+    if (mounted) setState(() => _recent = updated);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _recentKey,
+      updated.map((p) => jsonEncode(p.toJson())).toList(),
+    );
+  }
+
+  Future<void> _clearRecent() async {
+    if (mounted) setState(() => _recent = const []);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_recentKey);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _focus.dispose();
     _query.dispose();
     super.dispose();
   }
 
   void _onChanged(String value) {
-    // Public Nominatim permits submitted searches, not autocomplete queries.
+    _debounce?.cancel();
     ++_requestSeq;
+    final text = value.trim();
     setState(() {
       _error = null;
       _results = const [];
       _loading = false;
       _submitted = false;
     });
+    if (text.length >= 2) {
+      _debounce = Timer(const Duration(milliseconds: 300), () {
+        if (mounted && _query.text.trim() == text) {
+          _search(text);
+        }
+      });
+    }
   }
 
   Future<void> _search(String text) async {
+    _debounce?.cancel();
     final seq = ++_requestSeq;
     setState(() {
       _loading = true;
@@ -94,11 +149,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  void _select(PlaceResult place) {
+  Future<void> _select(PlaceResult place) async {
     if (!AppConfig.inServiceArea(place.lat, place.lng)) {
       _showSnack('That place is outside the mapped Bengaluru area.');
       return;
     }
+    await _saveRecent(place);
+    if (!mounted) return;
     ref.read(destinationProvider.notifier).state = place;
     context.pop();
   }
@@ -231,6 +288,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         const NwWordmark(size: 15),
                         const Spacer(),
                         NwIconButton(
+                          icon: Icons.add_location_alt_outlined,
+                          tooltip: 'Choose on map',
+                          onPressed: () => context.pop('pick_on_map'),
+                          size: 44,
+                        ),
+                        const SizedBox(width: 6),
+                        NwIconButton(
                           icon: Icons.pin_drop_outlined,
                           tooltip: 'Enter coordinates',
                           onPressed: _enterCoordinates,
@@ -293,7 +357,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   if (_results.isNotEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('Place results © OpenStreetMap contributors',
+                      child: Text('Place suggestions',
                           style: TextStyle(fontSize: 12)),
                     ),
                   Expanded(child: _body()),
@@ -322,6 +386,109 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         padding: const EdgeInsets.only(bottom: 28),
         children: [
           const SizedBox(height: 8),
+          NwCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            onTap: () => context.pop('pick_on_map'),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: NwColors.ink,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(
+                    Icons.add_location_alt_outlined,
+                    size: 18,
+                    color: NwColors.onDark,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Choose on map',
+                        style: NwText.label.copyWith(fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Tap anywhere on the map to set a custom destination',
+                        style: NwText.small,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    size: 18, color: NwColors.textMuted),
+              ],
+            ),
+          ),
+          if (_recent.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Text('Recent searches', style: NwText.label),
+                const Spacer(),
+                TextButton(
+                  onPressed: _clearRecent,
+                  child: const Text('Clear'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final place in _recent)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: NwCard(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  onTap: () => _select(place),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: NwColors.accentSoft,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: const Icon(Icons.history_rounded,
+                            size: 18, color: NwColors.ink),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              place.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: NwText.label.copyWith(fontSize: 13.5),
+                            ),
+                            if (place.type.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                place.type,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: NwText.small,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          size: 18, color: NwColors.textMuted),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
           const Text('Popular in Bengaluru', style: NwText.label),
           const SizedBox(height: 10),
           for (final place in _popular)
@@ -377,9 +544,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ],
       );
     }
-    if (!_submitted) {
+        if (!_submitted) {
       return const NwDataNote(
-        text: 'Press Search or Enter to find matching places.',
+        text: 'Type at least 2 characters for live suggestions.',
         icon: Icons.search_rounded,
       );
     }

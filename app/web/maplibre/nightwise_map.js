@@ -177,7 +177,7 @@
         source: 'nw-routes-selected',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': palette.accent,
+          'line-color': ['coalesce', ['get', 'color'], palette.accent],
           'line-width': 7,
           'line-opacity': 1,
         },
@@ -288,8 +288,21 @@
         properties: { id: route.id, label: route.label || '' },
         geometry: { type: 'LineString', coordinates: route.coordinates },
       };
-      if (selectedId && route.id === selectedId) {
-        selectedFeatures.push(feature);
+      if ((selectedId && route.id === selectedId) || (!selectedId && routes.length === 1)) {
+        const segs = Array.isArray(route.segments) ? route.segments : [];
+        if (segs.length > 0) {
+          segs.forEach(function (seg) {
+            if (!seg || !Array.isArray(seg.coordinates) || seg.coordinates.length < 2) return;
+            selectedFeatures.push({
+              type: 'Feature',
+              properties: { id: route.id, label: route.label || '', color: seg.color || route.color || palette.accent },
+              geometry: { type: 'LineString', coordinates: seg.coordinates },
+            });
+          });
+        } else {
+          feature.properties.color = route.color || palette.accent;
+          selectedFeatures.push(feature);
+        }
       } else {
         baseFeatures.push(feature);
       }
@@ -326,7 +339,19 @@
       return;
     }
 
-    if (state.center && routes.length === 0) {
+    if (state.origin && state.destination && routes.length === 0 && state.fit) {
+      const odBounds = new window.maplibregl.LngLatBounds()
+        .extend([state.origin.lng, state.origin.lat])
+        .extend([state.destination.lng, state.destination.lat]);
+      map.fitBounds(odBounds, {
+        padding: state.fitPadding || { top: 110, right: 110, bottom: 260, left: 110 },
+        duration: 500,
+        maxZoom: 15.5,
+      });
+      return;
+    }
+
+    if (state.fit && state.center && routes.length === 0) {
       const current = map.getCenter();
       const moved = Math.abs(current.lat - state.center.lat) > 0.00005 ||
         Math.abs(current.lng - state.center.lng) > 0.00005;

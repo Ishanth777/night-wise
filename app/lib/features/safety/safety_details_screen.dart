@@ -20,7 +20,6 @@ class SafetyDetailsScreen extends ConsumerWidget {
     'emergency',
     'activity',
     'community',
-    'road_quality',
   ];
 
   @override
@@ -90,6 +89,65 @@ class SafetyDetailsScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
+                      if (indicators.any((i) =>
+                          i.status == 'limited_data' ||
+                          i.status == 'unknown' ||
+                          i.status == 'daytime_not_applicable')) ...[
+                        const SizedBox(height: 10),
+                        Builder(builder: (context) {
+                          final missingNames = indicators
+                              .where((i) =>
+                                  i.status == 'limited_data' ||
+                                  i.status == 'unknown')
+                              .map((i) => i.label)
+                              .toList();
+                          final daytimeIgnored = indicators.any(
+                              (i) => i.status == 'daytime_not_applicable');
+                          final activeCount = indicators
+                              .where((i) =>
+                                  i.status != 'limited_data' &&
+                                  i.status != 'unknown' &&
+                                  i.status != 'daytime_not_applicable')
+                              .length
+                              .clamp(1, indicators.length);
+                          final parts = <String>[
+                            if (daytimeIgnored)
+                              'Street lighting is not used during daytime (6 AM–6 PM).',
+                            if (missingNames.isNotEmpty)
+                              'Data was missing for ${missingNames.join(', ')}.',
+                            'Weightage was distributed equally among the remaining $activeCount indicator${activeCount == 1 ? '' : 's'}.',
+                          ];
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: NwColors.warningSoft,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 16,
+                                  color: NwColors.warning,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Equal weightage is used across all indicators. ${parts.join(' ')}',
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 12,
+                                      height: 1.45,
+                                      color: NwColors.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
                       if (route.warnings.isNotEmpty) ...[
                         const SizedBox(height: 22),
                         const NwSectionHeading(

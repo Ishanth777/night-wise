@@ -252,7 +252,7 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
 
     reportId = String(res.body.data.id);
     expect(reportId).toBeTruthy();
-    expect(res.body.data.status).toBe('pending');
+    expect(res.body.data.status).toBe('published');
     expect(res.body.meta.moderationNotice).toMatch(/moderated/i);
 
     const nearby = await request(app)

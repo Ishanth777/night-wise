@@ -75,6 +75,8 @@
       "node_snap_tolerance": 5,
       "street_side_tolerance": 5,
       "street_side_max_distance": 1000,
+      "street_radius": 200,
+      "street_threshold": 0.6,
       "heading_tolerance": 60,
       "mvt_min_zoom_road_class": [
         7,
@@ -328,6 +330,7 @@
     "max_exclude_locations": 50,
     "max_reachability": 100,
     "max_radius": 200,
+    "max_street_radius": 1000,
     "max_timedep_distance": 500000,
     "max_timedep_distance_matrix": 0,
     "max_alternates": 2,

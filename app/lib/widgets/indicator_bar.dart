@@ -113,6 +113,8 @@ class IndicatorBar extends StatelessWidget {
 
   String _statusLabel(String status) {
     switch (status) {
+      case 'daytime_not_applicable':
+        return 'not used (6 AM–6 PM)';
       case 'no_data':
         return 'insufficient data';
       case 'stale':

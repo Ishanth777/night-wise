@@ -1,0 +1,995 @@
+{
+  "source": "Streetlights in Bengaluru wards.tsv",
+  "wards": [
+    {
+      "wardNo": 1,
+      "wardName": "Kempegowda Ward",
+      "streetlights": 2379
+    },
+    {
+      "wardNo": 2,
+      "wardName": "Chowdeswari Ward",
+      "streetlights": 2508
+    },
+    {
+      "wardNo": 3,
+      "wardName": "Atturu",
+      "streetlights": 4227
+    },
+    {
+      "wardNo": 4,
+      "wardName": "Yelahanka Satellite Town",
+      "streetlights": 3626
+    },
+    {
+      "wardNo": 5,
+      "wardName": "Jakkuru",
+      "streetlights": 4351
+    },
+    {
+      "wardNo": 6,
+      "wardName": "Thanisandra",
+      "streetlights": 5022
+    },
+    {
+      "wardNo": 7,
+      "wardName": "Byatarayanapura",
+      "streetlights": 2620
+    },
+    {
+      "wardNo": 8,
+      "wardName": "Kodigehalli",
+      "streetlights": 2365
+    },
+    {
+      "wardNo": 9,
+      "wardName": "Vidyaranyapura",
+      "streetlights": 2903
+    },
+    {
+      "wardNo": 10,
+      "wardName": "Dodda Bommasandra",
+      "streetlights": 1735
+    },
+    {
+      "wardNo": 11,
+      "wardName": "Kuvempu Nagar",
+      "streetlights": 2039
+    },
+    {
+      "wardNo": 12,
+      "wardName": "Shettihalli",
+      "streetlights": 3193
+    },
+    {
+      "wardNo": 13,
+      "wardName": "Mallasandra",
+      "streetlights": 1613
+    },
+    {
+      "wardNo": 14,
+      "wardName": "Bagalakunte",
+      "streetlights": 3469
+    },
+    {
+      "wardNo": 15,
+      "wardName": "T Dasarahalli",
+      "streetlights": 1364
+    },
+    {
+      "wardNo": 16,
+      "wardName": "Jalahalli",
+      "streetlights": 1899
+    },
+    {
+      "wardNo": 17,
+      "wardName": "J P Park",
+      "streetlights": 1878
+    },
+    {
+      "wardNo": 18,
+      "wardName": "Radhakrishna Temple Ward",
+      "streetlights": 2217
+    },
+    {
+      "wardNo": 19,
+      "wardName": "Sanjaya Nagar",
+      "streetlights": 1720
+    },
+    {
+      "wardNo": 20,
+      "wardName": "Ganga Nagar",
+      "streetlights": 1647
+    },
+    {
+      "wardNo": 21,
+      "wardName": "Hebbala",
+      "streetlights": 1489
+    },
+    {
+      "wardNo": 22,
+      "wardName": "Vishwanath Nagenahalli",
+      "streetlights": 2886
+    },
+    {
+      "wardNo": 23,
+      "wardName": "Nagavara",
+      "streetlights": 768
+    },
+    {
+      "wardNo": 24,
+      "wardName": "HBR Layout",
+      "streetlights": 1043
+    },
+    {
+      "wardNo": 25,
+      "wardName": "Horamavu",
+      "streetlights": 4004
+    },
+    {
+      "wardNo": 26,
+      "wardName": "Ramamurthy Nagar",
+      "streetlights": 3042
+    },
+    {
+      "wardNo": 27,
+      "wardName": "Banasavadi",
+      "streetlights": 2727
+    },
+    {
+      "wardNo": 28,
+      "wardName": "Kammanahalli",
+      "streetlights": 1427
+    },
+    {
+      "wardNo": 29,
+      "wardName": "Kacharkanahalli",
+      "streetlights": 1671
+    },
+    {
+      "wardNo": 30,
+      "wardName": "Kadugondanahalli",
+      "streetlights": 1561
+    },
+    {
+      "wardNo": 31,
+      "wardName": "Kushal Nagar",
+      "streetlights": 993
+    },
+    {
+      "wardNo": 32,
+      "wardName": "Kaval Bairasandra",
+      "streetlights": 1881
+    },
+    {
+      "wardNo": 33,
+      "wardName": "Manorayana Palya",
+      "streetlights": 1804
+    },
+    {
+      "wardNo": 34,
+      "wardName": "Gangenahalli",
+      "streetlights": 1889
+    },
+    {
+      "wardNo": 35,
+      "wardName": "Aramane Nagara",
+      "streetlights": 2670
+    },
+    {
+      "wardNo": 36,
+      "wardName": "Mattikere",
+      "streetlights": 2484
+    },
+    {
+      "wardNo": 37,
+      "wardName": "Yeshwanthpura",
+      "streetlights": 990
+    },
+    {
+      "wardNo": 38,
+      "wardName": "HMT Ward",
+      "streetlights": 1845
+    },
+    {
+      "wardNo": 39,
+      "wardName": "Chokkasandra",
+      "streetlights": 2088
+    },
+    {
+      "wardNo": 40,
+      "wardName": "Dodda Bidarakallu",
+      "streetlights": 3589
+    },
+    {
+      "wardNo": 41,
+      "wardName": "Peenya Industrial Area",
+      "streetlights": 2518
+    },
+    {
+      "wardNo": 42,
+      "wardName": "Lakshmi Devi Nagar",
+      "streetlights": 2354
+    },
+    {
+      "wardNo": 43,
+      "wardName": "Nandini Layout",
+      "streetlights": 2864
+    },
+    {
+      "wardNo": 44,
+      "wardName": "Marappana Palya",
+      "streetlights": 1303
+    },
+    {
+      "wardNo": 45,
+      "wardName": "Malleshwaram",
+      "streetlights": 1673
+    },
+    {
+      "wardNo": 46,
+      "wardName": "Jayachamarajendra Nagar",
+      "streetlights": 2280
+    },
+    {
+      "wardNo": 47,
+      "wardName": "Devara Jeevanahalli",
+      "streetlights": 1116
+    },
+    {
+      "wardNo": 48,
+      "wardName": "Muneshwara Nagar",
+      "streetlights": 666
+    },
+    {
+      "wardNo": 49,
+      "wardName": "Lingarajapura",
+      "streetlights": 1312
+    },
+    {
+      "wardNo": 50,
+      "wardName": "Benniganahalli",
+      "streetlights": 2103
+    },
+    {
+      "wardNo": 51,
+      "wardName": "Vijnanapura",
+      "streetlights": 1847
+    },
+    {
+      "wardNo": 52,
+      "wardName": "KR Puram",
+      "streetlights": 2453
+    },
+    {
+      "wardNo": 53,
+      "wardName": "Basavanapura",
+      "streetlights": 2213
+    },
+    {
+      "wardNo": 54,
+      "wardName": "Hudi",
+      "streetlights": 3478
+    },
+    {
+      "wardNo": 55,
+      "wardName": "Devasandra",
+      "streetlights": 890
+    },
+    {
+      "wardNo": 56,
+      "wardName": "A Narayanapura",
+      "streetlights": 2994
+    },
+    {
+      "wardNo": 57,
+      "wardName": "C.V. Raman Nagar",
+      "streetlights": 1639
+    },
+    {
+      "wardNo": 58,
+      "wardName": "New Tippa Sandra",
+      "streetlights": 2127
+    },
+    {
+      "wardNo": 59,
+      "wardName": "Maruthi Seva Nagar",
+      "streetlights": 1747
+    },
+    {
+      "wardNo": 60,
+      "wardName": "Sagayara Puram",
+      "streetlights": 1017
+    },
+    {
+      "wardNo": 61,
+      "wardName": "SK Garden",
+      "streetlights": 803
+    },
+    {
+      "wardNo": 62,
+      "wardName": "Ramaswamy Palya",
+      "streetlights": 1418
+    },
+    {
+      "wardNo": 63,
+      "wardName": "Jaya Mahal",
+      "streetlights": 2728
+    },
+    {
+      "wardNo": 64,
+      "wardName": "Raj Mahal Guttahalli",
+      "streetlights": 1951
+    },
+    {
+      "wardNo": 65,
+      "wardName": "Kadu Malleshwar Ward",
+      "streetlights": 1278
+    },
+    {
+      "wardNo": 66,
+      "wardName": "Subramanya Nagar",
+      "streetlights": 1983
+    },
+    {
+      "wardNo": 67,
+      "wardName": "Nagapura",
+      "streetlights": 2535
+    },
+    {
+      "wardNo": 68,
+      "wardName": "Mahalakshmipuram",
+      "streetlights": 2380
+    },
+    {
+      "wardNo": 69,
+      "wardName": "Laggere",
+      "streetlights": 3579
+    },
+    {
+      "wardNo": 70,
+      "wardName": "Rajagopal Nagar",
+      "streetlights": 2210
+    },
+    {
+      "wardNo": 71,
+      "wardName": "Hegganahalli",
+      "streetlights": 1895
+    },
+    {
+      "wardNo": 72,
+      "wardName": "Herohalli",
+      "streetlights": 3561
+    },
+    {
+      "wardNo": 73,
+      "wardName": "Kottegepalya",
+      "streetlights": 5009
+    },
+    {
+      "wardNo": 74,
+      "wardName": "Shakthi Ganapathi Nagar",
+      "streetlights": 1174
+    },
+    {
+      "wardNo": 75,
+      "wardName": "Shankar Matt",
+      "streetlights": 2119
+    },
+    {
+      "wardNo": 76,
+      "wardName": "Gayithri Nagar",
+      "streetlights": 1457
+    },
+    {
+      "wardNo": 77,
+      "wardName": "Dattatreya Temple Ward",
+      "streetlights": 1854
+    },
+    {
+      "wardNo": 78,
+      "wardName": "Pulakeshi Nagar",
+      "streetlights": 2278
+    },
+    {
+      "wardNo": 79,
+      "wardName": "Sarvagna Nagar",
+      "streetlights": 1008
+    },
+    {
+      "wardNo": 80,
+      "wardName": "Hoysala Nagar",
+      "streetlights": 2955
+    },
+    {
+      "wardNo": 81,
+      "wardName": "Vijnana Nagar",
+      "streetlights": 2261
+    },
+    {
+      "wardNo": 82,
+      "wardName": "Garudachar palya",
+      "streetlights": 3663
+    },
+    {
+      "wardNo": 83,
+      "wardName": "Kadugodi",
+      "streetlights": 3377
+    },
+    {
+      "wardNo": 84,
+      "wardName": "Hagadur",
+      "streetlights": 2845
+    },
+    {
+      "wardNo": 85,
+      "wardName": "Dodda Nekkundi",
+      "streetlights": 3997
+    },
+    {
+      "wardNo": 86,
+      "wardName": "Marathahalli",
+      "streetlights": 1461
+    },
+    {
+      "wardNo": 87,
+      "wardName": "HAL Airport",
+      "streetlights": 2455
+    },
+    {
+      "wardNo": 88,
+      "wardName": "Jeevanbhima Nagar",
+      "streetlights": 1618
+    },
+    {
+      "wardNo": 89,
+      "wardName": "Jogupalya",
+      "streetlights": 2501
+    },
+    {
+      "wardNo": 90,
+      "wardName": "Halsoor",
+      "streetlights": 2576
+    },
+    {
+      "wardNo": 91,
+      "wardName": "Bharathi Nagar",
+      "streetlights": 1659
+    },
+    {
+      "wardNo": 92,
+      "wardName": "Shivaji Nagar",
+      "streetlights": 1631
+    },
+    {
+      "wardNo": 93,
+      "wardName": "Vasanth Nagar",
+      "streetlights": 1595
+    },
+    {
+      "wardNo": 94,
+      "wardName": "Gandhi Nagar",
+      "streetlights": 1909
+    },
+    {
+      "wardNo": 95,
+      "wardName": "Subhash Nagar",
+      "streetlights": 1191
+    },
+    {
+      "wardNo": 96,
+      "wardName": "Okalipuram",
+      "streetlights": 1433
+    },
+    {
+      "wardNo": 97,
+      "wardName": "Dayananda Nagar",
+      "streetlights": 1162
+    },
+    {
+      "wardNo": 98,
+      "wardName": "Prakash Nagar",
+      "streetlights": 904
+    },
+    {
+      "wardNo": 99,
+      "wardName": "Rajaji Nagar",
+      "streetlights": 1367
+    },
+    {
+      "wardNo": 100,
+      "wardName": "Basaveshwara Nagar",
+      "streetlights": 1155
+    },
+    {
+      "wardNo": 101,
+      "wardName": "Kamakshipalya",
+      "streetlights": 1561
+    },
+    {
+      "wardNo": 102,
+      "wardName": "Vrisahbhavathi Nagar",
+      "streetlights": 1163
+    },
+    {
+      "wardNo": 103,
+      "wardName": "Kaveripura",
+      "streetlights": 1971
+    },
+    {
+      "wardNo": 104,
+      "wardName": "Govindaraja Nagar",
+      "streetlights": 1067
+    },
+    {
+      "wardNo": 105,
+      "wardName": "Agrahara Dasarahalli",
+      "streetlights": 1381
+    },
+    {
+      "wardNo": 106,
+      "wardName": "Dr.Raj Kumar Ward",
+      "streetlights": 1475
+    },
+    {
+      "wardNo": 107,
+      "wardName": "Shiva Nagar",
+      "streetlights": 1035
+    },
+    {
+      "wardNo": 108,
+      "wardName": "Sri Rama Mandir Ward",
+      "streetlights": 2032
+    },
+    {
+      "wardNo": 109,
+      "wardName": "Chickpete",
+      "streetlights": 1030
+    },
+    {
+      "wardNo": 110,
+      "wardName": "Sampangiram Nagar",
+      "streetlights": 2018
+    },
+    {
+      "wardNo": 111,
+      "wardName": "Shantala Nagar",
+      "streetlights": 1547
+    },
+    {
+      "wardNo": 112,
+      "wardName": "Domlur",
+      "streetlights": 1971
+    },
+    {
+      "wardNo": 113,
+      "wardName": "Konena Agrahara",
+      "streetlights": 2373
+    },
+    {
+      "wardNo": 114,
+      "wardName": "Agaram",
+      "streetlights": 1109
+    },
+    {
+      "wardNo": 115,
+      "wardName": "Vannar Pet",
+      "streetlights": 962
+    },
+    {
+      "wardNo": 116,
+      "wardName": "Nilasandra",
+      "streetlights": 987
+    },
+    {
+      "wardNo": 117,
+      "wardName": "Shanthi Nagar",
+      "streetlights": 1137
+    },
+    {
+      "wardNo": 118,
+      "wardName": "Sudham Nagar",
+      "streetlights": 1435
+    },
+    {
+      "wardNo": 119,
+      "wardName": "Dharmaraya Swamy Temple",
+      "streetlights": 1731
+    },
+    {
+      "wardNo": 120,
+      "wardName": "Cottonpete",
+      "streetlights": 972
+    },
+    {
+      "wardNo": 121,
+      "wardName": "Binni Pete",
+      "streetlights": 698
+    },
+    {
+      "wardNo": 122,
+      "wardName": "Kempapura Agrahara",
+      "streetlights": 637
+    },
+    {
+      "wardNo": 123,
+      "wardName": "Vijaya Nagar",
+      "streetlights": 1636
+    },
+    {
+      "wardNo": 124,
+      "wardName": "Hosahalli",
+      "streetlights": 1328
+    },
+    {
+      "wardNo": 125,
+      "wardName": "Marenahalli",
+      "streetlights": 660
+    },
+    {
+      "wardNo": 126,
+      "wardName": "Maruthi Mandir Ward",
+      "streetlights": 1850
+    },
+    {
+      "wardNo": 127,
+      "wardName": "Mudalapalya",
+      "streetlights": 1989
+    },
+    {
+      "wardNo": 128,
+      "wardName": "Nagarabhavi",
+      "streetlights": 2613
+    },
+    {
+      "wardNo": 129,
+      "wardName": "Jnana Bharathi Ward",
+      "streetlights": 5476
+    },
+    {
+      "wardNo": 130,
+      "wardName": "Ullalu",
+      "streetlights": 4874
+    },
+    {
+      "wardNo": 131,
+      "wardName": "Nayandahalli",
+      "streetlights": 1573
+    },
+    {
+      "wardNo": 132,
+      "wardName": "Attiguppe",
+      "streetlights": 2327
+    },
+    {
+      "wardNo": 133,
+      "wardName": "Hampi Nagar",
+      "streetlights": 1581
+    },
+    {
+      "wardNo": 134,
+      "wardName": "Bapuji Nagar",
+      "streetlights": 997
+    },
+    {
+      "wardNo": 135,
+      "wardName": "Padarayanapura",
+      "streetlights": 865
+    },
+    {
+      "wardNo": 136,
+      "wardName": "Jagajivanaram Nagar",
+      "streetlights": 950
+    },
+    {
+      "wardNo": 137,
+      "wardName": "Rayapuram",
+      "streetlights": 952
+    },
+    {
+      "wardNo": 138,
+      "wardName": "Chelavadi Palya",
+      "streetlights": 656
+    },
+    {
+      "wardNo": 139,
+      "wardName": "KR Market",
+      "streetlights": 1098
+    },
+    {
+      "wardNo": 140,
+      "wardName": "Chamraja Pet",
+      "streetlights": 2137
+    },
+    {
+      "wardNo": 141,
+      "wardName": "Azad Nagar",
+      "streetlights": 1284
+    },
+    {
+      "wardNo": 142,
+      "wardName": "Sunkenahalli",
+      "streetlights": 1621
+    },
+    {
+      "wardNo": 143,
+      "wardName": "Vishveshwara Puram",
+      "streetlights": 1563
+    },
+    {
+      "wardNo": 144,
+      "wardName": "Siddapura",
+      "streetlights": 1225
+    },
+    {
+      "wardNo": 145,
+      "wardName": "Hombegowda Nagar",
+      "streetlights": 1820
+    },
+    {
+      "wardNo": 146,
+      "wardName": "Lakkasandra",
+      "streetlights": 1150
+    },
+    {
+      "wardNo": 147,
+      "wardName": "Adugodi",
+      "streetlights": 1645
+    },
+    {
+      "wardNo": 148,
+      "wardName": "Ejipura",
+      "streetlights": 1555
+    },
+    {
+      "wardNo": 149,
+      "wardName": "Varthur",
+      "streetlights": 2952
+    },
+    {
+      "wardNo": 150,
+      "wardName": "Bellanduru",
+      "streetlights": 4984
+    },
+    {
+      "wardNo": 151,
+      "wardName": "Koramangala",
+      "streetlights": 2447
+    },
+    {
+      "wardNo": 152,
+      "wardName": "Suddagunte Palya",
+      "streetlights": 1645
+    },
+    {
+      "wardNo": 153,
+      "wardName": "Jaya Nagar",
+      "streetlights": 1940
+    },
+    {
+      "wardNo": 154,
+      "wardName": "Basavanagudi",
+      "streetlights": 2099
+    },
+    {
+      "wardNo": 155,
+      "wardName": "Hanumanth Nagar",
+      "streetlights": 1571
+    },
+    {
+      "wardNo": 156,
+      "wardName": "Sri Nagar",
+      "streetlights": 1302
+    },
+    {
+      "wardNo": 157,
+      "wardName": "Gali Anjenaya Temple Ward",
+      "streetlights": 1225
+    },
+    {
+      "wardNo": 158,
+      "wardName": "Deepanjali Nagar",
+      "streetlights": 1819
+    },
+    {
+      "wardNo": 159,
+      "wardName": "Kengeri",
+      "streetlights": 4712
+    },
+    {
+      "wardNo": 160,
+      "wardName": "Raja Rajeshawari Nagar",
+      "streetlights": 5870
+    },
+    {
+      "wardNo": 161,
+      "wardName": "Hosakerehalli",
+      "streetlights": 1906
+    },
+    {
+      "wardNo": 162,
+      "wardName": "Giri Nagar",
+      "streetlights": 2138
+    },
+    {
+      "wardNo": 163,
+      "wardName": "Katriguppe",
+      "streetlights": 1421
+    },
+    {
+      "wardNo": 164,
+      "wardName": "Vidya Peeta Ward",
+      "streetlights": 1758
+    },
+    {
+      "wardNo": 165,
+      "wardName": "Ganesh Mandir Ward",
+      "streetlights": 1660
+    },
+    {
+      "wardNo": 166,
+      "wardName": "Kari Sandra",
+      "streetlights": 1910
+    },
+    {
+      "wardNo": 167,
+      "wardName": "Yediyur",
+      "streetlights": 1650
+    },
+    {
+      "wardNo": 168,
+      "wardName": "Pattabhi Ram Nagar",
+      "streetlights": 1970
+    },
+    {
+      "wardNo": 169,
+      "wardName": "Byra Sandra",
+      "streetlights": 2100
+    },
+    {
+      "wardNo": 170,
+      "wardName": "Jaya Nagar East",
+      "streetlights": 1390
+    },
+    {
+      "wardNo": 171,
+      "wardName": "Gurappana Palya",
+      "streetlights": 1440
+    },
+    {
+      "wardNo": 172,
+      "wardName": "Madivala",
+      "streetlights": 1418
+    },
+    {
+      "wardNo": 173,
+      "wardName": "Jakka Sandra",
+      "streetlights": 1386
+    },
+    {
+      "wardNo": 174,
+      "wardName": "HSR Layout",
+      "streetlights": 4737
+    },
+    {
+      "wardNo": 175,
+      "wardName": "Bommanahalli",
+      "streetlights": 2243
+    },
+    {
+      "wardNo": 176,
+      "wardName": "BTM Layout",
+      "streetlights": 2450
+    },
+    {
+      "wardNo": 177,
+      "wardName": "JP Nagar",
+      "streetlights": 1660
+    },
+    {
+      "wardNo": 178,
+      "wardName": "Sarakki",
+      "streetlights": 1910
+    },
+    {
+      "wardNo": 179,
+      "wardName": "Shakambari Narar",
+      "streetlights": 1625
+    },
+    {
+      "wardNo": 180,
+      "wardName": "Banashankari Temple Ward",
+      "streetlights": 1522
+    },
+    {
+      "wardNo": 181,
+      "wardName": "Kumara Swamy Layout",
+      "streetlights": 1915
+    },
+    {
+      "wardNo": 182,
+      "wardName": "Padmanabha Nagar",
+      "streetlights": 1805
+    },
+    {
+      "wardNo": 183,
+      "wardName": "Chikkala Sandra",
+      "streetlights": 2050
+    },
+    {
+      "wardNo": 184,
+      "wardName": "Uttarahalli",
+      "streetlights": 5158
+    },
+    {
+      "wardNo": 185,
+      "wardName": "Yelchenahalli",
+      "streetlights": 3260
+    },
+    {
+      "wardNo": 186,
+      "wardName": "Jaraganahalli",
+      "streetlights": 1422
+    },
+    {
+      "wardNo": 187,
+      "wardName": "Puttenahalli",
+      "streetlights": 1587
+    },
+    {
+      "wardNo": 188,
+      "wardName": "Bilekhalli",
+      "streetlights": 3290
+    },
+    {
+      "wardNo": 189,
+      "wardName": "Honga Sandra",
+      "streetlights": 1729
+    },
+    {
+      "wardNo": 190,
+      "wardName": "Mangammana Palya",
+      "streetlights": 1487
+    },
+    {
+      "wardNo": 191,
+      "wardName": "Singa Sandra",
+      "streetlights": 3075
+    },
+    {
+      "wardNo": 192,
+      "wardName": "Begur",
+      "streetlights": 3427
+    },
+    {
+      "wardNo": 193,
+      "wardName": "Arakere",
+      "streetlights": 4163
+    },
+    {
+      "wardNo": 194,
+      "wardName": "Gottigere",
+      "streetlights": 3978
+    },
+    {
+      "wardNo": 195,
+      "wardName": "Konankunte",
+      "streetlights": 3857
+    },
+    {
+      "wardNo": 196,
+      "wardName": "Anjanapura",
+      "streetlights": 3771
+    },
+    {
+      "wardNo": 197,
+      "wardName": "Vasanthpura",
+      "streetlights": 4605
+    },
+    {
+      "wardNo": 198,
+      "wardName": "Hemmigepura",
+      "streetlights": 6802
+    }
+  ]
+}

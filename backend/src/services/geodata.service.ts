@@ -5,7 +5,7 @@
  */
 import type { PoolClient, Pool } from 'pg';
 import { getPool } from '../db/pool.js';
-import { HOUR_ACTIVITY_FACTOR, type Mode, type RoadClass } from '../config/scoring.js';
+import { HOUR_ACTIVITY_FACTOR, ROAD_CLASS_ACTIVITY_BASE, type Mode, type RoadClass } from '../config/scoring.js';
 import {
   cellId, haversineM,
 } from '../lib/geo.js';
@@ -263,7 +263,7 @@ async function reportsQuery(client: PoolClient, req: CorridorRequest): Promise<R
     `SELECT s.i, r.severity, r.trust_score, r.created_at,
             ST_SnapToGrid(r.geom, 0.0009)::text AS cell
      FROM seg_idx s
-     JOIN safety_reports r ON ST_DWithin(r.geom::geography, s.g::geography, 60)
+     JOIN safety_reports r ON ST_DWithin(r.geom::geography, s.g::geography, 100)
      WHERE r.status = 'published'
        AND r.created_at >= now() - interval '90 days'`,
     [],
@@ -340,10 +340,14 @@ function buildSegmentInputs(
         }
       : null;
     const shopsObs: ShopsObservation | null = shops[i] ?? null;
+    const hw = (roadByIndex[i]?.hw as RoadClass) ?? 'unknown';
+    const roadBase = ROAD_CLASS_ACTIVITY_BASE[hw] ?? 0.35;
+    const hourFactor = HOUR_ACTIVITY_FACTOR[hour] ?? 0.5;
+    const shopBoost = shopsObs ? Math.min(0.25, shopsObs.total * 0.04) : 0;
     const activity: ActivityObservation = {
-      // model prior (plan §6.4 estimate-plane; honest provenance)
-      prior: Math.min(1, 0.5 * (HOUR_ACTIVITY_FACTOR[hour] ?? 0.5)),
-      conf: 0.45,
+      // model prior (plan §6.4 estimate-plane; road class × hour-of-day + nearby shop density)
+      prior: Math.min(1, roadBase * hourFactor + shopBoost),
+      conf: shopsObs && shopsObs.total > 0 ? 0.6 : 0.45,
       provenance: 'model_est',
     };
     const reportsObs: ReportObservation[] = reports[i] ?? [];

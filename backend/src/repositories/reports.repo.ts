@@ -46,7 +46,7 @@ export async function createReport(
      RETURNING id, kind, severity, note, status, created_at,
                ST_Y(geom) AS lat, ST_X(geom) AS lng`,
     [userId, fpHash, input.kind, input.severity, input.note ?? null,
-     'pending', userId ? 0.5 : 0.35, input.lng, input.lat],
+     'published', userId ? 0.5 : 0.35, input.lng, input.lat],
   );
   const r = res.rows[0];
   return {

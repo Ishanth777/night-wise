@@ -11,11 +11,12 @@ export function normalizeActivity(obs: ActivityObservation | null): Normalized {
     return { value: 0, conf: 0, status: 'unknown', basis: 'no_activity_data' };
   }
   const value = Math.round(clamp01(obs.prior) * 100);
-  const status = value >= 60 ? 'good' : value >= 35 ? 'moderate' : value >= 15 ? 'poor' : 'unknown';
+  const conf = clamp01(obs.conf);
+  const status = conf <= 0 ? 'limited_data' : value >= 60 ? 'good' : value >= 35 ? 'moderate' : 'poor';
   return {
     value,
-    conf: clamp01(obs.conf),
-    status: obs.provenance === 'model_est' ? 'limited_data' : status,
+    conf,
+    status,
     basis: `activity_${obs.provenance}`,
     details: { prior: Number(obs.prior.toFixed(2)), hourDependent: true },
   };
@@ -49,8 +50,9 @@ export function normalizeReports(
     rRaw += r.severity * clamp(r.trust, 0.3, 1.5) * decay * sybil;
   }
   const conf = Math.min(0.8, 0.55 + 0.05 * Math.min(5, reports.length));
-  const value = Math.round(clamp(rRaw / ctx.capRaw, 0, 1) * 100);
-  const status = value >= 80 ? 'good' : value >= 55 ? 'moderate' : value >= 30 ? 'poor' : 'poor';
+  const riskRatio = clamp(rRaw / ctx.capRaw, 0, 1);
+  const value = Math.round(85 * (1 - riskRatio));
+  const status = value >= 70 ? 'good' : value >= 40 ? 'moderate' : 'poor';
   return {
     value,
     conf,

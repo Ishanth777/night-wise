@@ -91,7 +91,7 @@ export interface ScoringContext {
   darkHours: boolean;
 }
 
-export type IndicatorStatus = 'good' | 'moderate' | 'poor' | 'limited_data' | 'unknown';
+export type IndicatorStatus = 'good' | 'moderate' | 'poor' | 'limited_data' | 'unknown' | 'daytime_not_applicable';
 
 export interface IndicatorOutput {
   /** normalized 0–100 after confidence blending toward prior */

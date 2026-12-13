@@ -32,7 +32,9 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
     const keys: IndicatorKey[] = ['lights', 'shops', 'activity', 'community', 'emergency', 'road_quality'];
 
     // --- normalize each indicator from raw data ---
-    const lightsN = normalizeLights(seg.lights, { verified: seg.lights?.provenance === 'verified' });
+    const lightsN = ctx.darkHours
+      ? normalizeLights(seg.lights, { verified: seg.lights?.provenance === 'verified' })
+      : { value: 0, conf: 0, status: 'daytime_not_applicable' as const, basis: 'daytime_ignored', details: {} };
     const shopsN = normalizeShops(seg.shops, {
       corridor: cfg.corridor, saturation: cfg.saturation, hour,
     }, (cat, h) => categoryOpenPrior(cat, h));
@@ -41,7 +43,7 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       now: ctx.at, tauDays: SCORING.decline.reportTauDays, capRaw: SCORING.decline.reportCapRaw,
     });
     const emergencyN = normalizeEmergency(seg.emergency);
-    const roadQN = ctx.mode === 'vehicle' ? normalizeRoadQuality(seg.roadQuality) : null;
+    const roadQN = normalizeRoadQuality(seg.roadQuality);
 
     const raw = {
       lights: lightsN, shops: shopsN, activity: activityN,
@@ -63,6 +65,21 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       const cfgWeight = cfg.weights[k];
       if (!cfgWeight || cfgWeight <= 0) continue;
 
+      if (!ctx.darkHours && k === 'lights') {
+        indicators[k] = {
+          score: 0,
+          raw: 0,
+          conf: 0,
+          prior: 0,
+          status: 'daytime_not_applicable',
+          basis: 'daytime_ignored',
+          details: {},
+        };
+        usedPriors[k] = 0;
+        confidences[k] = 0;
+        continue;
+      }
+
       const priorVal = priorFor(k, ctx.mode, seg.highwayClass, hour);
       const n = raw[k];
       if (!n) continue;
@@ -82,16 +99,25 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       confidences[k] = conf;
     }
 
-    // --- effective weight re-normalization (plan §9.2) ---
+    // --- equal-weight redistribution when any indicator has missing/limited data ---
+    const isAvailable = (k: IndicatorKey): boolean => {
+      if (!ctx.darkHours && k === 'lights') return false;
+      const ind = indicators[k];
+      if (!ind) return false;
+      return ind.status !== 'unknown' && ind.status !== 'limited_data' && ind.status !== 'daytime_not_applicable' && ind.conf > 0;
+    };
+
+    const availableKeys = keys.filter((k) => (cfg.weights[k] ?? 0) > 0 && isAvailable(k));
+    const missingKeys = keys.filter((k) => (cfg.weights[k] ?? 0) > 0 && (ctx.darkHours || k !== 'lights') && !isAvailable(k));
+    const activeKeys = availableKeys.length > 0 ? availableKeys : keys.filter((k) => (cfg.weights[k] ?? 0) > 0 && (ctx.darkHours || k !== 'lights') && k in indicators);
+
     let wSum = 0;
     const weighted: Array<{ k: IndicatorKey; w: number; s: number }> = [];
-    for (const k of keys) {
+    for (const k of activeKeys) {
       const w = cfg.weights[k];
       if (!w || !(k in indicators)) continue;
-      const conf = confidences[k];
-      const eff = w * conf + 0.10 * (1 - conf);
-      weighted.push({ k, w: eff, s: indicators[k]!.score });
-      wSum += eff;
+      weighted.push({ k, w, s: indicators[k]!.score });
+      wSum += w;
     }
     let score = 0;
     if (wSum > 0) {
@@ -102,9 +128,14 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
     lightCoverage.push(coverageRatio);
 
     const segScore = Math.round(score);
-    const segConf = weighted.length > 0 && wSum > 0
+    const configuredKeys = keys.filter((k) => (cfg.weights[k] ?? 0) > 0 && (ctx.darkHours || k !== 'lights') && k in indicators);
+    // When multiple active indicators carry redistributed weights, confidence reflects those active indicators;
+    // if <=1 indicator has data, average over all configured indicators so near-empty segments stay low-confidence.
+    const segConf = availableKeys.length >= 2 && wSum > 0
       ? weighted.reduce((acc, e) => acc + (e.w / wSum) * confidences[e.k], 0)
-      : 0;
+      : configuredKeys.length > 0
+        ? configuredKeys.reduce((acc, k) => acc + confidences[k], 0) / configuredKeys.length
+        : 0;
 
     segments.push({
       id: seg.id,
@@ -115,7 +146,7 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       score: segScore,
       confidence: Number(segConf.toFixed(2)),
       indicators,
-      warnings: buildSegmentWarnings(seg, indicators, segScore),
+      warnings: buildSegmentWarnings(seg, indicators, segScore, ctx.darkHours, availableKeys.length > 0 ? missingKeys : []),
       trace: { rawCounts, usedPriors, confidences },
     });
     startM += seg.lengthM;
@@ -126,7 +157,7 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
 export function scoreRoute(input: SegmentInput[], ctx: ScoringContext): RouteScoreOutput {
   const { segments, lightCoverage } = scoreSegments(input, ctx);
 
-  const agg = aggregateRoute(segments, { mode: ctx.mode, lightCoverageBySegment: lightCoverage });
+  const agg = aggregateRoute(segments, { mode: ctx.mode, lightCoverageBySegment: lightCoverage, darkHours: ctx.darkHours });
 
   // ---- confidence: length-weighted mean of segment confidences ----
   const totalLen = segments.reduce((s, x) => s + x.lengthM, 0) || 1;
@@ -140,7 +171,11 @@ export function scoreRoute(input: SegmentInput[], ctx: ScoringContext): RouteSco
 
   // ---- low-data cap (plan §9.8): silence ≠ safety ----
   let cappedByLowData = false;
-  const relevant = segments.filter((s) => s.indicators.lights?.conf === 0 && s.indicators.shops?.conf === 0);
+  const relevant = segments.filter((s) =>
+    ctx.darkHours
+      ? s.indicators.lights?.conf === 0 && s.indicators.shops?.conf === 0
+      : (s.indicators.shops?.conf ?? 0) === 0 && (s.indicators.emergency?.conf ?? 0) === 0,
+  );
   const voidLen = relevant.reduce((s, x) => s + x.lengthM, 0);
   const fraction = voidLen / totalLen;
   if (fraction >= SCORING.caps.lowDataMinFraction) {
@@ -196,21 +231,29 @@ function buildSegmentWarnings(
   seg: SegmentInput,
   indicators: Partial<Record<IndicatorKey, IndicatorOutput>>,
   score: number,
+  darkHours: boolean,
+  missingKeys: IndicatorKey[] = [],
 ): string[] {
   const warnings: string[] = [...(seg.warnings ?? [])];
+  if (!darkHours) {
+    warnings.push('daytime_lights_ignored');
+  }
+  if (missingKeys.length > 0) {
+    warnings.push(`weights_redistributed:${missingKeys.join(',')}`);
+  }
   const lights = indicators.lights;
   const shops = indicators.shops;
 
-  if (lights) {
+  if (darkHours && lights) {
     const coverage = Number((lights.details?.coverageRatio as number | undefined) ?? 0);
     if (coverage <= 0.3 && seg.lengthM >= 150) {
       const darkLen = Math.round(seg.lengthM * (1 - coverage));
       warnings.push(darkLen >= 150 ? `dark_stretch_${darkLen}m` : 'dark_stretch');
     }
   }
-  if (lights && lights.conf < 0.5) warnings.push('unverified_lighting');
+  if (darkHours && lights && lights.conf < 0.5) warnings.push('unverified_lighting');
   if (shops && shops.conf < 0.4) warnings.push('low_shop_data_confidence');
-  if (seg.lights == null && seg.shops == null) warnings.push('low_data_confidence');
+  if ((darkHours ? seg.lights == null : true) && seg.shops == null) warnings.push('low_data_confidence');
   if (score < 35) warnings.push('low_safety_segment');
   return warnings;
 }

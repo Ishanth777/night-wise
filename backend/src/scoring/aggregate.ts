@@ -17,7 +17,7 @@ import { clamp } from './util.js';
  */
 export function aggregateRoute(
   segments: SegmentOutput[],
-  ctx: { mode: Mode; lightCoverageBySegment: number[] },
+  ctx: { mode: Mode; lightCoverageBySegment: number[]; darkHours?: boolean },
 ): Pick<RouteScoreOutput, 'baseScore' | 'riskPenalty' | 'darkPenalty' | 'endpointPenalty' | 'score'> {
   const agg = SCORING.aggregate;
   const gamma = SCORING.modes[ctx.mode].gamma;
@@ -38,10 +38,12 @@ export function aggregateRoute(
   }
   const riskPenalty = gamma * Math.max(0, base - tail);
 
-  const darkMax = segments.reduce((mx, seg, i) => {
-    const coverage = ctx.lightCoverageBySegment[i] ?? 0;
-    return Math.max(mx, Math.min(0.5, (1 - clamp(coverage, 0, 1)) * (seg.lengthM / 300)));
-  }, 0);
+  const darkMax = ctx.darkHours === false
+    ? 0
+    : segments.reduce((mx, seg, i) => {
+        const coverage = ctx.lightCoverageBySegment[i] ?? 0;
+        return Math.max(mx, Math.min(0.5, (1 - clamp(coverage, 0, 1)) * (seg.lengthM / 300)));
+      }, 0);
   const darkPenalty = agg.darkMaxLengthPenalty * darkMax;
 
   let endpointPenalty = 0;

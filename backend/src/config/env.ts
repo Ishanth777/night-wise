@@ -30,6 +30,7 @@ const EnvSchema = z.object({
   // Google Places may only be enabled for a corresponding Google-map client.
   MAP_PROVIDER: z.enum(['osm', 'google']).default('osm'),
   GOOGLE_PLACES_API_KEY: z.string().trim().optional(),
+  GOOGLE_MAPS_API_KEY: z.string().trim().optional(),
   PLACES_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   PLACES_MONTHLY_BUDGET_CAP_USD: z.coerce.number().nonnegative().default(20),
   // A conservative allowance estimate, not Google's invoice price. Also set Cloud quotas.
@@ -47,6 +48,7 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema> & {
   placesConfigured: boolean;
+  routesTrafficConfigured: boolean;
   serviceBbox: { w: number; e: number; s: number; n: number };
 };
 
@@ -62,6 +64,7 @@ export function getEnv(): Env {
   }
   const env = parsed.data as Env;
   env.placesConfigured = env.MAP_PROVIDER === 'google' && Boolean(env.GOOGLE_PLACES_API_KEY) && env.PLACES_ENABLED;
+  env.routesTrafficConfigured = Boolean(env.GOOGLE_MAPS_API_KEY);
   env.serviceBbox = {
     w: env.SERVICE_BBOX_W,
     e: env.SERVICE_BBOX_E,

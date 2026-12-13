@@ -12,6 +12,7 @@ export interface HoursPoint {
 export interface GooglePlace {
   id: string;
   displayName?: { text?: string };
+  formattedAddress?: string;
   location: { latitude: number; longitude: number };
   primaryType?: string;
   types?: string[];
@@ -79,13 +80,20 @@ export class GooglePlacesSession {
     return pending;
   }
 
-  search(textQuery: string, near?: { lat: number; lng: number }): Promise<GooglePlace[] | null> {
+  search(textQuery: string, _near?: { lat: number; lng: number }): Promise<GooglePlace[] | null> {
+    const bbox = getEnv().serviceBbox ?? { w: 77.30, e: 77.90, s: 12.70, n: 13.25 };
     return this.request('searchText', {
-      textQuery, pageSize: 8, languageCode: 'en', regionCode: 'IN',
-      locationBias: { circle: { center: {
-        latitude: near?.lat ?? 12.9716, longitude: near?.lng ?? 77.5946,
-      }, radius: 20000 } },
-    }, 'places.id,places.displayName,places.location,places.primaryType');
+      textQuery,
+      pageSize: 15,
+      languageCode: 'en',
+      regionCode: 'IN',
+      locationRestriction: {
+        rectangle: {
+          low: { latitude: bbox.s, longitude: bbox.w },
+          high: { latitude: bbox.n, longitude: bbox.e },
+        },
+      },
+    }, 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType');
   }
 
   private async request(method: string, body: unknown, fields: string): Promise<GooglePlace[] | null> {
@@ -93,7 +101,7 @@ export class GooglePlacesSession {
     if (!env.placesConfigured) return null;
     if (this.unavailable) return null;
     this.startedAt ??= Date.now();
-    const timeLeft = 15000 - (Date.now() - this.startedAt);
+    const timeLeft = 25000 - (Date.now() - this.startedAt);
     if (timeLeft <= 0) {
       this.warnings.add('google_places_partial_coverage');
       return null;
@@ -115,21 +123,23 @@ export class GooglePlacesSession {
           'X-Goog-Api-Key': env.GOOGLE_PLACES_API_KEY!,
           'X-Goog-FieldMask': fields,
         },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(Math.max(1, Math.min(5000, timeLeft))),
+        body: JSON.stringify(body), signal: AbortSignal.timeout(Math.max(1, Math.min(8000, timeLeft))),
       });
       if (!response.ok) {
         // Do not log response bodies, request headers, URLs with credentials,
         // or coordinates. An invalid key stops further calls for this request.
         log.warn({ status: response.status }, 'Google Places request failed; using available local data');
-        this.unavailable = true;
+        if (response.status === 401 || response.status === 403 || response.status === 429) {
+          this.unavailable = true;
+        }
         this.warnings.add('google_places_unavailable');
         return null;
       }
       const raw = await response.json() as { places?: GooglePlace[] };
       return (raw.places ?? []).filter((place) => place.id &&
         Number.isFinite(place.location?.latitude) && Number.isFinite(place.location?.longitude));
-    } catch {
-      this.unavailable = true;
+    } catch (err) {
+      log.warn({ err: (err as Error).name, message: (err as Error).message }, 'Google Places request error; using available local data');
       this.warnings.add('google_places_unavailable');
       return null;
     }

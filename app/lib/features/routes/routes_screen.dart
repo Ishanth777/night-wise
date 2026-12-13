@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/config.dart';
@@ -204,28 +205,34 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
                   EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 0),
               child: Row(
                 children: [
-                  NwIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'Back to map',
-                    onPressed: () =>
-                        context.canPop() ? context.pop() : context.go('/home'),
+                  PointerInterceptor(
+                    child: NwIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: 'Back to map',
+                      onPressed: () =>
+                          context.canPop() ? context.pop() : context.go('/home'),
+                    ),
                   ),
                   const Spacer(),
-                  NwPill(
-                    label: async.valueOrNull == null
-                        ? 'Comparing routes'
-                        : 'Live route data',
-                    icon: async.valueOrNull == null
-                        ? Icons.hourglass_top_rounded
-                        : Icons.check_circle_outline_rounded,
-                    color: NwColors.ink,
-                    background: NwColors.panel,
+                  PointerInterceptor(
+                    child: NwPill(
+                      label: async.valueOrNull == null
+                          ? 'Comparing routes'
+                          : 'Live route data',
+                      icon: async.valueOrNull == null
+                          ? Icons.hourglass_top_rounded
+                          : Icons.check_circle_outline_rounded,
+                      color: NwColors.ink,
+                      background: NwColors.panel,
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  NwIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh routes',
-                    onPressed: () => ref.invalidate(recommendationProvider),
+                  PointerInterceptor(
+                    child: NwIconButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: 'Refresh routes',
+                      onPressed: () => ref.invalidate(recommendationProvider),
+                    ),
                   ),
                 ],
               ),
@@ -237,7 +244,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               right: 24,
               bottom: 24,
               width: 430,
-              child: _RoutesPanel(
+              child: PointerInterceptor(
+                child: _RoutesPanel(
                 recommendation: async.valueOrNull,
                 error: async.hasError ? async.error : null,
                 loading: async.isLoading,
@@ -260,6 +268,7 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
                 compact: compact,
                 floating: true,
               ),
+              ),
             )
           else
             DraggableScrollableSheet(
@@ -271,7 +280,8 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               maxChildSize: 0.90,
               snap: true,
               snapSizes: const [0.30, 0.54, 0.90],
-              builder: (context, scrollController) => _RoutesPanel(
+              builder: (context, scrollController) => PointerInterceptor(
+                child: _RoutesPanel(
                 recommendation: async.valueOrNull,
                 error: async.hasError ? async.error : null,
                 loading: async.isLoading,
@@ -293,6 +303,7 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
                 onHome: () => context.go('/home'),
                 compact: true,
                 scrollController: scrollController,
+              ),
               ),
             ),
         ],

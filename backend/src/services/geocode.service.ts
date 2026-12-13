@@ -21,9 +21,11 @@ export async function searchPlaces(q: string, near?: { lat: number; lng: number 
   if (getEnv().placesConfigured) {
     const google = await new GooglePlacesSession(1).search(q, near);
     if (google !== null) return google.map((place) => ({
-      id: `google_${place.id}`, name: place.displayName?.text ?? q,
-      lat: place.location.latitude, lng: place.location.longitude,
-      type: place.primaryType ?? '',
+      id: `google_${place.id}`,
+      name: place.displayName?.text ?? q,
+      lat: place.location.latitude,
+      lng: place.location.longitude,
+      type: place.formattedAddress ?? place.primaryType ?? '',
     }));
   }
   const key = `geo:${q.toLowerCase()}:${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ''}`;
@@ -98,16 +100,17 @@ async function fetchNominatim(q: string, near?: { lat: number; lng: number }): P
       throw new Error('Public place search is busy or its rate limiter is unavailable. Retry shortly.');
     }
   }
+  const bbox = getEnv().serviceBbox ?? { w: 77.30, e: 77.90, s: 12.70, n: 13.25 };
   const viewbox = near
-    ? `&viewbox=${near.lng - 0.08},${near.lat + 0.08},${near.lng + 0.08},${near.lat - 0.08}&bounded=1`
-    : '';
+    ? `&viewbox=${near.lng - 0.08},${near.lat + 0.08},${near.lng + 0.08},${near.lat - 0.08}`
+    : `&viewbox=${bbox.w},${bbox.n},${bbox.e},${bbox.s}&bounded=1`;
   const url = `${base}/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=8${viewbox}`;
   const res = await fetch(url, {
     headers: {
       'User-Agent': `${process.env.NOMINATIM_APP_NAME ?? 'nightwise'}/1.0 (safety-navigation; contact: ops@nightwise.app)`,
       'Accept-Language': 'en',
     },
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(12000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const raw = (await res.json()) as Array<Record<string, unknown>>;

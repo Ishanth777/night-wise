@@ -39,6 +39,7 @@ class LocationService {
           : Geolocator.openLocationSettings();
 
   Future<LatLngPoint?> lastKnown() async {
+    if (kIsWeb) return null;
     try {
       final pos = await Geolocator.getLastKnownPosition();
       if (pos == null) return null;
@@ -59,13 +60,25 @@ class LocationService {
           permission == LocationPermission.deniedForever) {
         return null;
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
-        ),
-      );
-      return LatLngPoint(pos.latitude, pos.longitude);
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+        return LatLngPoint(pos.latitude, pos.longitude);
+      } catch (_) {
+        // Desktop browsers often fail or time out on high-accuracy GPS;
+        // fall back to network/Wi-Fi accuracy before giving up.
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+        return LatLngPoint(pos.latitude, pos.longitude);
+      }
     } catch (_) {
       return lastKnown();
     }

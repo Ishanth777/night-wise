@@ -109,8 +109,8 @@ describe('community reports — §9.4 sybil dampening + decay', () => {
     ]});
     const a = scoreSegments([one], ctxWalk).segments[0].indicators.community!;
     const b = scoreSegments([five], ctxWalk).segments[0].indicators.community!;
-    // 5 sybil reports must not equal 5× the single-report signal
-    expect(b.raw).toBeLessThan(a.raw * 3);
+    // 5 sybil reports must not drop the score 5× as much as a single report
+    expect(85 - b.raw).toBeLessThan((85 - a.raw) * 3);
   });
 
   it('old reports decay toward the calm baseline', () => {
@@ -122,12 +122,12 @@ describe('community reports — §9.4 sybil dampening + decay', () => {
     ]});
     const f = scoreSegments([fresh], ctxWalk).segments[0].indicators.community!;
     const s = scoreSegments([stale], ctxWalk).segments[0].indicators.community!;
-    expect(f.raw).toBeGreaterThan(s.raw); // fresh report => lower community safety score
+    expect(f.raw).toBeLessThan(s.raw); // fresh report => lower community safety score
   });
 });
 
 describe('engine — route-level behavior', () => {
-  it.each(['walk', 'vehicle'] as const)('prioritizes businesses, then lights, then emergency access in %s mode', (mode) => {
+  it.each(['walk', 'vehicle'] as const)('gives equal weightage to all indicators in %s mode', (mode) => {
     const baseline = makeSegment({ id: 'priority', index: 0, lengthM: 200,
       lights: { count: 20, verifiedCount: 20, estCount: 0, sampledPoints: 20, coveredPoints: 0,
         maxGapM: 200, provenance: 'verified', maxAgeDays: 1 },
@@ -135,16 +135,34 @@ describe('engine — route-level behavior', () => {
         items: Array.from({ length: 20 }, () => ({ category: 'pharmacy', open: false,
           hoursProvenance: 'verified', weight: 1, distanceToRouteM: 20 })) },
       emergency: { nearestPoliceM: 2000, nearestHospitalM: 2000, provenance: 'official' },
+      roadQuality: { roadClass: 'residential', surface: 'asphalt', lit: null, sidewalk: null, provenance: 'osm' },
     });
     const score = (segment: SegmentInput) => scoreSegments([segment], { ...ctxWalk, mode }).segments[0].score;
+    const base = score(baseline);
     const businessScore = score({ ...baseline, shops: { ...baseline.shops!,
       items: baseline.shops!.items.map((item) => ({ ...item, open: true })) } });
     const lightScore = score({ ...baseline, lights: { ...baseline.lights!, coveredPoints: 20 } });
     const emergencyScore = score({ ...baseline,
       emergency: { nearestPoliceM: 100, nearestHospitalM: 100, provenance: 'official' } });
-    expect(businessScore).toBeGreaterThan(lightScore);
-    expect(lightScore).toBeGreaterThan(emergencyScore);
-    expect(emergencyScore).toBeGreaterThan(score(baseline));
+    expect(businessScore).toBeGreaterThan(base);
+    expect(lightScore).toBeGreaterThan(base);
+    expect(emergencyScore).toBeGreaterThan(base);
+  });
+
+  it('redistributes missing indicator weights equally among available indicators and emits warning', () => {
+    const seg = makeSegment({
+      id: 'redist', index: 0, lengthM: 200,
+      lights: { count: 10, verifiedCount: 10, estCount: 0, sampledPoints: 20, coveredPoints: 20, maxGapM: 10, provenance: 'verified', maxAgeDays: 1 },
+      shops: { items: [{ category: 'pharmacy', open: true, hoursProvenance: 'verified', weight: 1, distanceToRouteM: 15 }], total: 1, hoursKnownCount: 1, unknownCount: 0, nearestOpenM: 15 },
+      activity: { prior: 0.5, conf: 0, provenance: 'model_est' },
+      emergency: { nearestPoliceM: 200, nearestHospitalM: 200, provenance: 'official' },
+      roadQuality: null,
+    });
+    const out = scoreSegments([seg], ctxWalk).segments[0];
+    expect(out.warnings.some((w) => w.startsWith('weights_redistributed:'))).toBe(true);
+    const redistWarn = out.warnings.find((w) => w.startsWith('weights_redistributed:'))!;
+    expect(redistWarn).toContain('activity');
+    expect(out.indicators.road_quality).toBeUndefined();
   });
   it('low-data void stretch triggers the honest cap (§9.8, Appendix B-2 scenario)', () => {
     const segs = [0, 1, 2].map((i) => makeSegment({
@@ -169,16 +187,22 @@ describe('engine — route-level behavior', () => {
   });
 
   it('vehicle mode config differs from walking mode (Appendix B-4 scenario)', () => {
-    const seg = makeSegment({
-      id: 'v', index: 0, lengthM: 400,
-      lights: { count: 4, verifiedCount: 0, estCount: 4, sampledPoints: 40, coveredPoints: 30, maxGapM: 60, provenance: 'osm', maxAgeDays: 30 },
-      shops: { items: [{ category: 'office', open: null, hoursProvenance: 'osm', weight: 0.3, distanceToRouteM: 30 }], total: 1, hoursKnownCount: 0, unknownCount: 1, nearestOpenM: 30 },
-    });
-    const w = scoreSegments([seg], ctxWalk).segments[0];
-    const v = scoreSegments([seg], { mode: 'vehicle', at: NIGHT, darkHours: true }).segments[0];
-    expect(v.indicators.community!.prior).toBe(w.indicators.community!.prior);
-    // different weights must produce different composites for the same data
-    expect(v.score).not.toBe(w.score);
+    const segs = [
+      makeSegment({
+        id: 'v1', index: 0, lengthM: 400,
+        lights: { count: 4, verifiedCount: 0, estCount: 4, sampledPoints: 40, coveredPoints: 30, maxGapM: 60, provenance: 'osm', maxAgeDays: 30 },
+        shops: { items: [{ category: 'office', open: null, hoursProvenance: 'osm', weight: 0.3, distanceToRouteM: 30 }], total: 1, hoursKnownCount: 0, unknownCount: 1, nearestOpenM: 30 },
+      }),
+      makeSegment({
+        id: 'v2', index: 1, lengthM: 400,
+        lights: { count: 0, verifiedCount: 0, estCount: 0, sampledPoints: 40, coveredPoints: 0, maxGapM: 400, provenance: 'verified', maxAgeDays: 1 },
+      }),
+    ];
+    const w = scoreRoute(segs, ctxWalk);
+    const v = scoreRoute(segs, { mode: 'vehicle', at: NIGHT, darkHours: true });
+    expect(v.segments[0].indicators.community!.prior).toBe(w.segments[0].indicators.community!.prior);
+    // different mode risk-dominance (gamma: 0.45 walk vs 0.30 vehicle) produces different risk penalties
+    expect(v.riskPenalty).not.toBe(w.riskPenalty);
   });
 
   it('builds dark-stretch warnings with measured length', () => {
@@ -188,5 +212,20 @@ describe('engine — route-level behavior', () => {
     });
     const out = scoreSegments([seg], ctxWalk).segments[0];
     expect(out.warnings.some((w) => w.startsWith('dark_stretch_'))).toBe(true);
+  });
+
+  it('ignores street light data during daytime (6am–6pm) and sets darkPenalty to 0', () => {
+    const seg = makeSegment({
+      id: 'day', index: 0, lengthM: 400,
+      lights: { count: 0, verifiedCount: 0, estCount: 0, sampledPoints: 40, coveredPoints: 0, maxGapM: 400, provenance: 'verified', maxAgeDays: 1 },
+      shops: { items: [{ category: 'pharmacy', open: true, hoursProvenance: 'verified', weight: 1, distanceToRouteM: 15 }], total: 1, hoursKnownCount: 1, unknownCount: 0, nearestOpenM: 15 },
+      emergency: { nearestPoliceM: 200, nearestHospitalM: 200, provenance: 'official' },
+    });
+    const out = scoreRoute([seg], { mode: 'walk', at: new Date('2026-11-08T10:00:00+05:30'), darkHours: false });
+    expect(out.segments[0].indicators.lights!.status).toBe('daytime_not_applicable');
+    expect(out.darkPenalty).toBe(0);
+    expect(out.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(out.warnings).toContain('daytime_lights_ignored');
+    expect(out.warnings.some((w) => w.startsWith('dark_stretch_'))).toBe(false);
   });
 });

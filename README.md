@@ -1,180 +1,153 @@
 # NightWise
 
-The map uses MapLibre with OpenStreetMap tiles. Businesses, opening hours,
-roads and emergency facilities come from the local OSM dataset; destination
-search uses Photon/Nominatim. Google Places is disabled for this map.
-See [OpenStreetMap setup](docs/OPENSTREETMAP_SETUP.md) for configuration and
-the current scoring priorities.
+Safety-aware night navigation for Bengaluru. NightWise generates real walking and vehicle (`car` / `two_wheeler`) routes via Valhalla, enriches vehicle travel times with live traffic via Google Routes API, and ranks candidate routes using environmental safety signals—**open businesses**, **street lighting** (191,192 verified BBMP lamp posts + OSM lamps), **emergency access**, **estimated footfall**, and **community safety reports**.
 
-Safety-aware night navigation for Bengaluru. NightWise generates real walking and
-vehicle routes, then re-ranks them by environmental safety signals — street
-lighting, open businesses, street activity, community reports and emergency
-access — instead of choosing on speed alone.
+> NightWise safety scores are environmental estimates based on available indicators, not guarantees of personal safety. Missing data is shown honestly; its weightage is distributed equally among available indicators and disclosed to the user.
 
-> NightWise safety scores are environmental estimates based on available
-> indicators, not guarantees of personal safety. Missing data is shown as
-> missing; it is never replaced with a fabricated value.
+---
 
-## What is in this repository
+## 1. Project Overview
+NightWise helps pedestrians, two-wheeler riders, and drivers in Bengaluru choose safer routes—especially after dark—without blindly optimizing for shortest travel time alone.
 
-| Part | Stack | Location |
-|---|---|---|
-| Mobile app | Flutter 3.47 / Dart 3.13, Riverpod, go_router, Dio, MapLibre / OpenStreetMap | `app/` |
-| API | Node 20+ / Express 4 / TypeScript, Zod, JWT + rotating refresh tokens | `backend/` |
-| Data | PostgreSQL 16 + PostGIS 3.4, OSM ingest, IST-aware opening-hours evaluator | `backend/src/db`, `backend/src/jobs` |
-| Routing | Self-hosted Valhalla (pedestrian + auto) with a custom re-ranking pipeline | `infra/`, `backend/src/services/ranking.service.ts` |
-| Scoring | Pure, I/O-free engine with golden tests | `backend/src/scoring/` |
-| Ops | Docker Compose, production API image, migration + smoke scripts | `infra/`, `backend/Dockerfile`, `scripts/` |
+## 2. Problem Statement
+Conventional navigation apps optimize primarily for minimum distance or travel time, often routing travelers through unlit, isolated, or low-activity streets at night.
 
-## Verified end-to-end behaviour
+## 3. Objectives
+- Rank real route alternatives using transparent, explainable environmental safety indicators.
+- Combine verified civic streetlight inventories (BBMP), OpenStreetMap (OSM) road/POI data, Google Places opening hours, and community safety reports.
+- Provide accurate traffic-aware ETAs for cars and two-wheelers via Google Routes API.
+- Visualize segment-level safety directly on the map (green / orange / red) and explain score breakdowns in plain language.
 
-The stack was built against a real OpenStreetMap Southern-Zone extract clipped
-to the Bengaluru service area, and verified on this machine:
+## 4. Core Features
+- **Equal-weight safety scoring (5 active indicators):** Open businesses, Street lighting, Emergency access, Footfall, and Community reports (`20%` each at night; `25%` each during daytime when street lighting is excluded).
+- **Dynamic weight redistribution:** Missing indicators are never fabricated or scored as zero; their weightage is redistributed equally among active indicators with an explicit notice in the UI.
+- **Daytime street-light exclusion (6:00 AM – 6:00 PM IST):** Street lighting is omitted during daylight hours, `darkPenalty` is zeroed, and confidence reflects the remaining active indicators.
+- **Traffic-aware travel times:** Optional Google Routes API (`DRIVE` / `TWO_WHEELER`, `TRAFFIC_AWARE`) integration on top of Valhalla geometry.
+- **Segment-level safety map:** Selected routes render segment-by-segment in theme-matched green (≥ 70), orange (40–69), and coral-red (< 40).
+- **Full Bengaluru place search:** Google Places (`searchText` restricted to the Bengaluru bounding box) with debounced live auto-suggestions and persistent recent searches, falling back to Photon / Nominatim.
+- **Community reports & voting:** Users can report hazards (e.g., poor lighting, harassment, construction) and confirm/deny nearby reports; new reports are published immediately and reduce the affected segment's community score.
+- **Emergency lookup:** Nearby police stations and hospitals/clinics with one-tap call links.
 
-- **279,096 roads**, **357,743 road segments**, **42,133 shops** (1,581 with
-  parsed opening hours), **1,359 police stations / hospitals / clinics**.
-- Walking and vehicle route recommendations return real Valhalla geometry with
-  per-250 m segments, per-indicator scores, a confidence value, warnings,
-  provenance and an honest data-health block.
-- Emergency lookup, community report intake + confirm/deny voting, geocoding
-  (Photon → Nominatim fallback), route-detail reload by id, profile/settings,
-  saved routes, registration, login, refresh-token rotation, logout and hard
-  account deletion all work against the live database.
-- 16 backend unit tests, 12 live integration tests, Flutter tests, plus a
-  26-check API smoke script.
+## 5. Screenshots
+Reference UI screenshots are stored in `screenshots/` and `ui.png`.
 
-## Architecture
-
+## 6. System Architecture
 ```
-Flutter app (Android / iOS / web; OpenStreetMap display)
-        │ HTTPS/JSON
+Flutter App (Web / Android / iOS / macOS — MapLibre GL)
+        │ HTTPS / JSON (JWT + Rotating Refresh Tokens)
         ▼
-Express API ──► auth, rate limits, validation, error matrix
-        │
-        ├──► Valhalla ── candidate routes (pedestrian / auto)
-        ├──► PostgreSQL + PostGIS ── corridor data, OSM, reports, cache
-        ├──► Redis ── response cache + rate limiting
-        └──► Photon (optional) / Nominatim ── place search
-                 │
-                 ▼
-        Pure scoring engine ── indicators → weighted segment scores
-                 │            → length-aware aggregation → labels
-                 ▼
-        Safest / Fastest / Balanced / Alternative
+Express API (Node 20+ / TypeScript / Zod)
+        ├──► Valhalla (Self-hosted)      ── Candidate route geometries
+        ├──► Google Routes API (Optional)── Live traffic durations (DRIVE / TWO_WHEELER)
+        ├──► Google Places API (Optional)── Live opening hours & Bengaluru place search
+        ├──► PostgreSQL + PostGIS        ── BBMP streetlights, OSM roads/shops/emergency, reports
+        ├──► Redis                       ── Rate limiting, response cache, Google request allowance
+        └──► Photon / Nominatim          ── Fallback geocoding
+```
+See [ARCHITECTURE.md](ARCHITECTURE.md) for full details.
+
+## 7. Application Workflow
+1. User signs in or registers (JWT access + rotating refresh token).
+2. User selects origin (GPS, map center, or map pin) and destination (Google Places auto-suggest, recent searches, or map pin).
+3. User chooses travel mode (`Walk` or `Vehicle` → `Car` / `Two-wheeler`), safety-vs-time preference, and departure time.
+4. Backend fetches Valhalla candidate routes, enriches vehicle durations with Google Routes traffic (if configured), slices routes into ≤ 250 m segments, queries PostGIS corridor data + optional Google Places hours, and scores/labels routes (`Safest`, `Fastest`, `Balanced`, `Alternative`).
+5. User inspects color-coded route segments on the map, opens **Safety Details** for indicator breakdowns, or starts turn-by-turn navigation preview.
+
+## 8. Feature Descriptions
+- **Home & Planner (`app/lib/features/home/`):** MapLibre map, start/destination pickers, mode & vehicle toggles, safety-vs-time slider, departure time picker.
+- **Search (`app/lib/features/search/`):** 300 ms debounced live auto-suggestions (2+ chars), recent searches persisted in `SharedPreferences`, coordinate entry, and map-pin fallback.
+- **Routes & Safety Details (`app/lib/features/routes/`, `app/lib/features/safety/`):** Segment-colored map polylines, trade-off summaries, per-indicator bars, weight-redistribution notices, and weakest-stretch breakdown.
+- **Community Reports & Emergency (`app/lib/features/report/`, `app/lib/features/community/`, `app/lib/features/emergency/`):** Hazard reporting, nearby report voting, and nearest police/hospital directory.
+
+## 9. Project Structure
+```
+night-wise/
+├── app/                   # Flutter client (lib/, test/, web/, android/, ios/)
+├── backend/               # Node.js + TypeScript Express API
+│   └── src/
+│       ├── api/           # Routes, middleware, Zod schemas
+│       ├── config/        # Env validation & scoring tunables
+│       ├── db/            # Pool & SQL migrations
+│       ├── integrations/  # Valhalla, Google Places, Google Routes
+│       ├── jobs/          # OSM & BBMP streetlight ingestion
+│       ├── repositories/  # PostgreSQL data access
+│       ├── scoring/       # Pure I/O-free safety scoring engine
+│       └── services/      # Ranking, geodata, geocode, auth, emergency
+├── data/                  # Bengaluru OSM extracts, GeoJSON streetlights, Valhalla tiles
+├── docs/                  # Supplemental setup & checklist docs
+├── infra/                 # Docker Compose (Postgres/PostGIS, Redis, Valhalla)
+├── scripts/               # Migrations, BBMP PDF extractor, web server, smoke tests
+└── street_light_data/     # Source BBMP PDFs & ward TSV
 ```
 
-The recommendation pipeline is `geocode → Valhalla candidates → split at ≤250 m
-→ batched corridor queries → pure scoring → prune by detour budget → label`.
-Weights live in `backend/src/config/scoring.ts`; the scoring engine has no I/O.
+## 10. Installation Prerequisites
+- Docker & Docker Compose
+- Node.js ≥ 20 and npm
+- Flutter ≥ 3.22 (tested on Flutter 3.50.1 / Dart 3.x)
+- Python 3 (for `scripts/extract-bbmp-streetlights.py` and `scripts/serve_web.py`)
 
-## Quick start
-
-Prerequisites: Docker, Node.js 20+, and Flutter 3.22+ (Android/iOS tooling only
-needed to run the app). See [docs/SETUP.md](docs/SETUP.md) for full details,
-data rebuild steps and the Android emulator URL.
-
+## 11. Setup Instructions
+See [SETUP_GUIDE.md](SETUP_GUIDE.md) for step-by-step instructions. Quick start:
 ```bash
-# 1. Infrastructure (Postgres/PostGIS, Redis, Valhalla with prebuilt tiles)
 docker compose --env-file .env -f infra/docker-compose.yml up -d
-
-# 2. API configuration
-cp backend/.env.example backend/.env
-# edit JWT_SECRET / JWT_REFRESH_SECRET before any shared deployment
-
-# 3. Database migrations (repo SQL migrations, tracked in schema_migrations)
 ./scripts/migrate.sh
-
-# 4. Run the API
+cp backend/.env.example backend/.env
 cd backend && npm install && npm run dev
 ```
 
-Then, in another terminal:
+## 12. Configuration Instructions
+Configure `backend/.env` from `backend/.env.example`. Never commit `.env` files or real API keys.
 
-```bash
-cd app
-flutter pub get
-flutter run                     # Android emulator reaches the host at 10.0.2.2
-# physical device / custom host:
-flutter run --dart-define=NIGHTWISE_API_URL=http://192.168.1.10:3000/api
-```
+## 13. Environment Variable Documentation
+| Variable | Purpose | Default |
+|---|---|---|
+| `DATABASE_URL` | PostgreSQL/PostGIS connection URI | Required |
+| `REDIS_URL` | Redis connection URI | `redis://localhost:6379` |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | Auth signing secrets (min 16 chars) | Required |
+| `VALHALLA_URL` | Valhalla routing engine URL | `http://localhost:8002` |
+| `MAP_PROVIDER` | `osm` or `google` | `osm` |
+| `GOOGLE_PLACES_API_KEY` | Optional Google Places API (New) key | Unset |
+| `GOOGLE_MAPS_API_KEY` | Optional Google Routes API key for live traffic | Unset |
+| `PLACES_ENABLED` | Enable Google Places (`true`/`false`) | `false` |
+| `STREETLIGHTS_GEOJSON_PATH` | Path to GeoJSON streetlight dataset | Unset |
 
-The API is at `http://localhost:3000`; `GET /api/health` should return
-`{"ok":true}`.
+## 14. How to Run the Application
+- **Backend:** `cd backend && npm run dev` (listens on port `3000`).
+- **Flutter Web:** `cd app && flutter build web && python3 ../scripts/serve_web.py 8080` (open `http://localhost:8080`).
+- **Flutter Mobile:** `cd app && flutter run` (or `--dart-define=NIGHTWISE_API_URL=http://<host>:3000/api` for physical devices).
 
-If another project already uses port 3000, set `PORT=3001` in `backend/.env`
-and add `"NIGHTWISE_API_URL": "http://localhost:3001/api"` to the local
-`app/local-config.json` file (copy `app/local-config.example.json`). Restart the API and run Flutter with
-`--dart-define-from-file=local-config.json`. Changes to that file require a full
-Flutter restart. Docker's infrastructure containers do not start the Node API;
-run `npm run dev` in `backend` as shown above.
+## 15. How to Run Tests
+See [TESTING_GUIDE.md](TESTING_GUIDE.md).
+- Backend unit tests: `cd backend && npm test`
+- Backend integration tests (requires running infra): `cd backend && npm run test:integration`
+- Flutter tests & analyzer: `cd app && flutter test && flutter analyze`
 
-### Web preview
+## 16. API Documentation
+See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
-The web build uses the same API and renders OpenStreetMap through MapLibre.
-No map API key is needed. For the default API port:
+## 17. Database Information
+PostgreSQL 16 + PostGIS 3.4 with GiST spatial indexes. Current loaded Bengaluru dataset: **197,264** streetlights (191,192 verified BBMP + 6,072 OSM), **279,660** roads, **358,279** road segments, **42,385** shops, and **1,364** emergency locations. See [DATABASE_DOCUMENTATION.md](DATABASE_DOCUMENTATION.md).
 
-```bash
-cd app && flutter build web --release
-cd .. && python3 scripts/serve_web.py 8080
-# open http://127.0.0.1:8080
-```
+## 18. External Integrations
+- **Valhalla:** Primary route geometry engine (self-hosted).
+- **Google Routes API v2:** Optional live traffic duration for `DRIVE` and `TWO_WHEELER`.
+- **Google Places API (New):** Optional opening hours and Bengaluru place search.
+- **Photon / Nominatim:** Fallback geocoding when Google Places is disabled.
 
-### Rebuilding geodata (only needed on a fresh machine)
+## 19. Troubleshooting
+- **Browser shows old web UI:** Run `cd app && flutter build web` and hard-refresh (`Cmd + Shift + R`).
+- **Map zooms while scrolling route list:** Fixed with `PointerInterceptor` in `routes_screen.dart` (requires rebuilt `build/web`).
+- **Android USB device not detected:** Install Android Studio / Android SDK `platform-tools`, enable USB debugging, and run `adb reverse tcp:3000 tcp:3000`.
 
-The repository ships the clipped Bengaluru PBF (44 MB) and Valhalla tiles
-(100 MB). To rebuild:
+## 20. Known Limitations
+- Service area is restricted to the Bengaluru bounding box (`77.30–77.90°E`, `12.70–13.25°N`).
+- Footfall (`activity`) is a time-of-day, road-class, and nearby-shop density model estimate (Google Maps does not expose a public street footfall API).
+- Mobile native builds require Android SDK (Android) or full Xcode + CocoaPods (iOS).
 
-```bash
-cd backend
-OSM_PBF_PATH=../data/bengaluru-latest.osm.pbf npm run ingest:osm
-cd .. && ./scripts/build-valhalla-tiles.sh
-```
+## 21. Future Improvements
+- Admin moderation dashboard for community reports.
+- Automated periodic refresh of BBMP streetlight and OSM datasets.
+- Live turn-by-turn voice guidance and background GPS tracking on native mobile builds.
 
-The ingest job reads **only** real OSM data. Streetlights are not fabricated:
-the `streetlights` table stays empty until a verified civic/crowd source exists.
-Where a road is tagged `lit=yes`/`24/7`, that real tag is used as an honest,
-lower-confidence (`osm`, 65% confidence) lighting signal; `lit=no`/`down` yields
-0% coverage.
-
-## Tests
-
-```bash
-# Backend: pure scoring + polyline regression (no services required)
-cd backend && npm test
-
-# Backend: live API integration (DB + Redis + Valhalla required)
-cd backend && npm run test:integration
-
-# API smoke test — registers and deletes a throwaway account
-./scripts/smoke-api.sh
-./scripts/smoke-api.sh --with-places   # also exercises the external geocoder
-
-# Flutter: analysis, unit tests, web build
-cd app && flutter analyze && flutter test && flutter build web --release
-```
-
-## Honest limitations
-
-- **No verified lamp-post dataset.** Lighting is derived from OSM `lit` tags and
-  is labelled `osm` / "not field-verified"; confidence is reduced. Scores are
-  often in the 30–45 range as a result — this is deliberate honesty, not a bug.
-- **Shop hours are sparse.** 1,581 of 42,133 shops have parseable OSM hours;
-  unknown hours are never treated as closed (FR-202). These are mapped hours,
-  not a live confirmation that a business is operating.
-- **Google Places is disabled with the OSM map.** The server's `MAP_PROVIDER=osm`
-  setting blocks Google lookups even when a key and enabled flag are present.
-  See [OpenStreetMap setup](docs/OPENSTREETMAP_SETUP.md).
-- **Bengaluru only.** Both client and server reject points outside the mapped
-  bounding box (`OUT_OF_SERVICE_AREA`).
-- **iOS/Android builds** require the platform toolchains; the web release build
-  and Flutter tests pass in this environment. Android/iOS binary status is
-  recorded in [docs/CHECKLIST.md](docs/CHECKLIST.md).
-
-## Documentation
-
-- [docs/SETUP.md](docs/SETUP.md) — install, run, rebuild data, configure keys.
-- [docs/API_KEYS_AND_DATA.md](docs/API_KEYS_AND_DATA.md) — every required/optional
-  API key and dataset, with local defaults and verification commands.
-- [docs/CHECKLIST.md](docs/CHECKLIST.md) — plan phase status and known gaps.
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — the authoritative product
-  and engineering blueprint.
+## 22. Contributors
+Maintained by the NightWise project team.

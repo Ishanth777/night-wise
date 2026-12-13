@@ -57,7 +57,8 @@ export async function enrichGoogleCorridor(
     if (!line?.length) continue;
     const p = line[Math.floor(line.length / 2)];
     const center: LatLng = [p[1], p[0]];
-    const radius = Math.min(1000, Math.max(175,
+    const minRadius = segments.length > shopSamples ? 450 : 175;
+    const radius = Math.min(1000, Math.max(minRadius,
       ...line.map((q) => haversineM(center, [q[1], q[0]]) + corridorM + 5)));
     const places = await google.nearby(center[0], center[1], radius, BUSINESS_TYPES);
     if (!places) continue;
@@ -65,7 +66,16 @@ export async function enrichGoogleCorridor(
       if (covered.has(i)) continue;
       // Only replace the local shop observations when the whole stretch was queried.
       if (!coordinates[i].every((q) => haversineM(center, [q[1], q[0]]) + corridorM <= radius)) continue;
-      segments[i].shops = googleShops(places, coordinates[i], corridorM, at);
+      const shopsObs = googleShops(places, coordinates[i], corridorM, at);
+      segments[i].shops = shopsObs;
+      const openCount = shopsObs.items.filter((item) => item.open === true).length;
+      const observedActivity = Math.min(1, openCount * 0.14 + shopsObs.total * 0.04);
+      const basePrior = segments[i].activity?.prior ?? 0.3;
+      segments[i].activity = {
+        prior: Number((0.35 * basePrior + 0.65 * observedActivity).toFixed(2)),
+        conf: shopsObs.hoursKnownCount > 0 ? 0.7 : 0.55,
+        provenance: 'google',
+      };
       covered.add(i);
     }
   }

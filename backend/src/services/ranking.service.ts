@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { modeConfig } from '../config/scoring.js';
 import { getValhallaAlternates, type ValhallaRouteCandidate } from '../integrations/valhalla.js';
+import { fetchTrafficDurations } from '../integrations/google-routes.js';
 import { corridorData } from './geodata.service.js';
 import { scoreRoute } from '../scoring/engine.js';
 import { grade, type Mode, type RouteScoreOutput } from '../scoring/types.js';
@@ -62,8 +63,9 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   const env = getEnv();
   const google = env.placesConfigured ? new GooglePlacesSession() : undefined;
 
-  // Google opening-hours content is request-scoped; do not persist it in Redis or route archives.
-  const cachedRaw = google ? null : await cacheGet(cacheKey);
+  // Google opening-hours / live-traffic content is request-scoped; do not persist it in Redis or route archives.
+  const bypassCache = Boolean(google || (env.routesTrafficConfigured && req.mode === 'vehicle'));
+  const cachedRaw = bypassCache ? null : await cacheGet(cacheKey);
   if (cachedRaw) {
     const payload = JSON.parse(cachedRaw) as RecommendationPayload;
     payload.meta = { ...payload.meta, cache: 'HIT' };
@@ -76,6 +78,20 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
     { mode: req.mode, vehicleType: req.vehicleType, time: at },
   );
   ensure(candidates.length > 0, 'ROUTING_UNAVAILABLE', 'Valhalla returned no candidate routes');
+
+  const trafficDurations = await fetchTrafficDurations(candidates, {
+    mode: req.mode,
+    vehicleType: req.vehicleType,
+    departureTime: at,
+  });
+  let usedTrafficDurations = false;
+  for (let i = 0; i < candidates.length; i++) {
+    const trafficS = trafficDurations[i];
+    if (trafficS != null && trafficS > 0) {
+      candidates[i].durationS = trafficS;
+      usedTrafficDurations = true;
+    }
+  }
 
   // score every candidate
   const evaluated: Evaluated[] = [];
@@ -127,7 +143,7 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
     mode: req.mode,
     computedFor: at.toISOString(),
     routes: routes as RouteOptionDto[],
-    dataHealth: buildDataHealth(routes),
+    dataHealth: buildDataHealth(routes, usedTrafficDurations),
     disclaimer: DISCLAIMER,
     meta: { took: Date.now() - t0, cache: 'MISS', version: '1.0' },
   };
@@ -234,7 +250,11 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
   for (const k of keys) {
     const lengthWeighted = o.segments.reduce(
       (acc, seg) => acc + (seg.indicators[k as keyof typeof seg.indicators]?.score ?? 0) * seg.lengthM, 0) / totalLen;
-    const base = ind(o.segments[0], k);
+    const representative = o.segments.find((seg) => {
+      const s = ind(seg, k).status;
+      return s !== 'unknown' && s !== 'limited_data';
+    }) ?? o.segments[0];
+    const base = ind(representative, k);
     indicatorOutput[k] = {
       ...jsonClone(base.details ?? {}),
       score: Math.round(lengthWeighted) ?? 0,
@@ -311,13 +331,16 @@ function mostCommonLightsProvenance(o: RouteScoreOutput): string {
   return top?.[0] ?? 'model_est';
 }
 
-function buildDataHealth(routes: Array<RouteOptionDto>): Record<string, unknown> {
+function buildDataHealth(routes: Array<RouteOptionDto>, usedTrafficDurations = false): Record<string, unknown> {
   const prov = routes[0]?.dataHealth.streetlightProvenance ?? 'model_est';
   return {
     streetlightCoverage:
       prov === 'verified'
         ? 'verified lamp-post data on these routes'
         : 'partial — no verified lamp-post dataset confirmed for Bengaluru yet (plan §6.3); OSM lit tags and class priors used where available',
+    travelTimeSource: usedTrafficDurations
+      ? 'Google Routes API live traffic-aware duration'
+      : 'Valhalla static road speeds (set GOOGLE_MAPS_API_KEY in backend/.env for live traffic)',
     poiHourCoverage: getEnv().placesConfigured
       ? 'Google Maps Places opening hours on sampled stretches; OSM hours and category priors in gaps. Sampling is bounded and is not a complete business inventory.'
       : 'OSM opening_hours + category priors; Google Places disabled or no key configured',
@@ -334,7 +357,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 86400e3)}:${Math.floor((ist.getUTCHours() * 60 + ist.getUTCMinutes()) / 10)}`;
-  return `rec:business-first-v2:${req.mode}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
+  return `rec:equal-weights-v9:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
 }
 
 /**

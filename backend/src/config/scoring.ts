@@ -76,8 +76,8 @@ export const SCORING: {
 } = {
   modes: {
     walk: {
-      // Product priority: open businesses, lighting, emergency access, then other signals.
-      weights: { shops: 0.40, lights: 0.30, emergency: 0.15, activity: 0.10, community: 0.05, road_quality: 0 },
+      // Equal weightage across the 5 active safety indicators; missing indicators are redistributed in engine.ts.
+      weights: { shops: 1 / 5, lights: 1 / 5, emergency: 1 / 5, activity: 1 / 5, community: 1 / 5, road_quality: 0 },
       gamma: 0.45, // reconciled from plan §9.5 worked example & Appendix B golden test
       coverageRadius: 18,
       corridor: 40,
@@ -85,7 +85,7 @@ export const SCORING: {
       saturation: { shopsK: 3.0 },
     },
     vehicle: {
-      weights: { shops: 0.40, lights: 0.30, emergency: 0.15, activity: 0.06, community: 0.05, road_quality: 0.04 },
+      weights: { shops: 1 / 5, lights: 1 / 5, emergency: 1 / 5, activity: 1 / 5, community: 1 / 5, road_quality: 0 },
       gamma: 0.30,
       coverageRadius: 25,
       corridor: 50,
@@ -95,7 +95,7 @@ export const SCORING: {
   },
   decline: {
     reportTauDays: 30,
-    reportCapRaw: 8,
+    reportCapRaw: 4,
     freshness: { lights: 180, hours: 12, reports: 60 },
   },
   aggregate: {

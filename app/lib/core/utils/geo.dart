@@ -94,6 +94,54 @@ class Geo {
     return _Projection(dist, t);
   }
 
+  static String safetyHexColor(int score) {
+    if (score >= 70) return '#9CCB26'; // bright lime-green (matches NwColors.accentDeep)
+    if (score >= 40) return '#F0AA3C'; // light warm orange (matches NwColors.warning)
+    return '#E85D4A'; // light coral-red (matches NwColors.danger)
+  }
+
+  /// Slices [coordinates] ([lng, lat] pairs) between [startM] and [endM]
+  /// cumulative distance along the polyline, interpolating boundary points.
+  static List<List<double>> slicePolyline(
+    List<List<double>> coordinates,
+    double startM,
+    double endM,
+  ) {
+    if (coordinates.length < 2 || endM <= startM) return const [];
+    final out = <List<double>>[];
+    var cum = 0.0;
+    for (var i = 1; i < coordinates.length; i++) {
+      final a = coordinates[i - 1];
+      final b = coordinates[i];
+      final segLen = distanceM(a[1], a[0], b[1], b[0]);
+      final next = cum + segLen;
+      if (next < startM) {
+        cum = next;
+        continue;
+      }
+      if (cum > endM) break;
+
+      if (out.isEmpty) {
+        if (segLen <= 0 || startM <= cum) {
+          out.add([a[0], a[1]]);
+        } else {
+          final t = ((startM - cum) / segLen).clamp(0.0, 1.0);
+          out.add([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+
+      if (next <= endM) {
+        out.add([b[0], b[1]]);
+      } else {
+        final t = segLen <= 0 ? 1.0 : ((endM - cum) / segLen).clamp(0.0, 1.0);
+        out.add([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        break;
+      }
+      cum = next;
+    }
+    return out.length >= 2 ? out : const [];
+  }
+
   static double _rad(double deg) => deg * math.pi / 180.0;
   static double _deg(double rad) => rad * 180.0 / math.pi;
 }
