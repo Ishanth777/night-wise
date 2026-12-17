@@ -16,50 +16,13 @@
   const pendingStates = Object.create(null);
 
   const palette = {
-    canvas: '#e9e9e3',
-    ink: '#121410',
-    accent: '#c8f25b',
-    muted: '#8b8f83',
+    canvas: '#000000',
+    ink: '#ffffff',
+    accent: '#c6f36a',
+    muted: '#858585',
   };
 
-  const style = {
-    version: 8,
-    name: 'NightWise Quiet Map',
-    sources: {
-      osm: {
-        type: 'raster',
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-        maxzoom: 19,
-      },
-    },
-    layers: [
-      {
-        id: 'background',
-        type: 'background',
-        paint: { 'background-color': palette.canvas },
-      },
-      {
-        id: 'osm',
-        type: 'raster',
-        source: 'osm',
-        paint: {
-          'raster-saturation': -1,
-          'raster-contrast': -0.06,
-          'raster-brightness-min': 0.22,
-          'raster-brightness-max': 0.86,
-          'raster-opacity': 0.94,
-        },
-      },
-      {
-        id: 'warmth',
-        type: 'background',
-        paint: { 'background-color': 'rgba(236,236,230,0.16)' },
-      },
-    ],
-  };
+  const style = 'https://tiles.openfreemap.org/styles/dark';
 
   function markerElement(kind) {
     const el = document.createElement('div');
@@ -144,9 +107,9 @@
         source: 'nw-routes-base',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': '#ffffff',
-          'line-width': 9,
-          'line-opacity': 0.85,
+          'line-color': '#000000',
+          'line-width': 7,
+          'line-opacity': 0.75,
         },
       });
       map.addLayer({
@@ -155,9 +118,9 @@
         source: 'nw-routes-base',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': palette.muted,
-          'line-width': 4.5,
-          'line-opacity': 0.8,
+          'line-color': ['coalesce', ['get', 'color'], palette.muted],
+          'line-width': 4,
+          'line-opacity': 0.85,
         },
       });
       map.addLayer({
@@ -167,8 +130,8 @@
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': '#ffffff',
-          'line-width': 12,
-          'line-opacity': 0.95,
+          'line-width': 11,
+          'line-opacity': 0.92,
         },
       });
       map.addLayer({
@@ -285,24 +248,15 @@
       if (!route || !Array.isArray(route.coordinates) || route.coordinates.length < 2) return;
       const feature = {
         type: 'Feature',
-        properties: { id: route.id, label: route.label || '' },
+        properties: {
+          id: route.id,
+          label: route.label || '',
+          color: route.color || palette.muted,
+        },
         geometry: { type: 'LineString', coordinates: route.coordinates },
       };
       if ((selectedId && route.id === selectedId) || (!selectedId && routes.length === 1)) {
-        const segs = Array.isArray(route.segments) ? route.segments : [];
-        if (segs.length > 0) {
-          segs.forEach(function (seg) {
-            if (!seg || !Array.isArray(seg.coordinates) || seg.coordinates.length < 2) return;
-            selectedFeatures.push({
-              type: 'Feature',
-              properties: { id: route.id, label: route.label || '', color: seg.color || route.color || palette.accent },
-              geometry: { type: 'LineString', coordinates: seg.coordinates },
-            });
-          });
-        } else {
-          feature.properties.color = route.color || palette.accent;
-          selectedFeatures.push(feature);
-        }
+        selectedFeatures.push(feature);
       } else {
         baseFeatures.push(feature);
       }
@@ -331,8 +285,14 @@
     }
 
     if (state.fit && !bounds.isEmpty()) {
+      const w = record.container ? record.container.clientWidth : 800;
+      const h = record.container ? record.container.clientHeight : 800;
+      const isMobile = w < 720;
+      const defaultPadding = isMobile
+        ? { top: 88, right: 44, bottom: Math.round(h * 0.50), left: 44 }
+        : { top: 96, right: Math.min(480, Math.round(w * 0.42)), bottom: 96, left: 80 };
       map.fitBounds(bounds, {
-        padding: state.fitPadding || { top: 100, right: 100, bottom: 230, left: 100 },
+        padding: state.fitPadding || defaultPadding,
         duration: 650,
         maxZoom: 16.2,
       });

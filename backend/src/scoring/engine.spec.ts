@@ -135,7 +135,7 @@ describe('engine — route-level behavior', () => {
         items: Array.from({ length: 20 }, () => ({ category: 'pharmacy', open: false,
           hoursProvenance: 'verified', weight: 1, distanceToRouteM: 20 })) },
       emergency: { nearestPoliceM: 2000, nearestHospitalM: 2000, provenance: 'official' },
-      roadQuality: { roadClass: 'residential', surface: 'asphalt', lit: null, sidewalk: null, provenance: 'osm' },
+      roadQuality: { score: 0.5, conf: 0.5, provenance: 'osm' },
     });
     const score = (segment: SegmentInput) => scoreSegments([segment], { ...ctxWalk, mode }).segments[0].score;
     const base = score(baseline);

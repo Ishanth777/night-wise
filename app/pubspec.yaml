@@ -30,6 +30,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/maplibre/night_style.json
+    - assets/images/landing_nightwise_art.jpg
     - assets/fonts/OFL.txt
   fonts:
     - family: Inter

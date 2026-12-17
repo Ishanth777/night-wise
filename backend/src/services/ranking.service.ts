@@ -10,6 +10,7 @@ import { getValhallaAlternates, type ValhallaRouteCandidate } from '../integrati
 import { fetchTrafficDurations } from '../integrations/google-routes.js';
 import { corridorData } from './geodata.service.js';
 import { scoreRoute } from '../scoring/engine.js';
+import { isDarkHours } from '../scoring/darkness.js';
 import { grade, type Mode, type RouteScoreOutput } from '../scoring/types.js';
 import { cacheGet, cacheSet } from '../lib/cache.js';
 import { archiveRouteDetails } from '../repositories/routes.repo.js';
@@ -20,7 +21,7 @@ import { GooglePlacesSession } from '../integrations/google-places.js';
 import { haversineM } from '../lib/geo.js';
 
 const DISCLAIMER =
-  'NightWise safety scores are environmental estimates based on available indicators, not guarantees of personal safety.';
+  'Night activity points summarize mapped activity and support signals. They are estimates, not safety ratings or guarantees of personal safety.';
 
 interface Evaluated {
   idx: number;
@@ -101,7 +102,11 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
       lightRadiusM: cfg.coverageRadius,
       corridorM: cfg.corridor,
     }, at, google, Math.max(1, Math.floor(env.PLACES_MAX_REQUESTS_PER_RECOMMENDATION / candidates.length)));
-    const scored = scoreRoute(segments, { mode: req.mode, at, darkHours: isDark(at) });
+    const scored = scoreRoute(segments, {
+      mode: req.mode,
+      at,
+      darkHours: isDarkHours(at, { lat: req.origin.lat, lng: req.origin.lng }),
+    });
     evaluated.push({ idx: i, candidate: candidates[i], scored });
   }
 
@@ -149,12 +154,12 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   };
 
   // plan §11.2: identical (mode+OD rounded+time bucket) requests collapse
-  if (!google) await cacheSet(cacheKey, JSON.stringify({ ...payload, meta: { ...payload.meta, took: 0 } }), 600);
+  if (!bypassCache) await cacheSet(cacheKey, JSON.stringify({ ...payload, meta: { ...payload.meta, took: 0 } }), 600);
   // Plan §11.1: `GET /routes/:routeId` must keep working after the 10-minute
   // recommendation cache expires. Archival is best-effort so a storage hiccup
   // never breaks the core recommend call.
   try {
-    if (!google) await archiveRouteDetails(payload.routes, {
+    if (!bypassCache) await archiveRouteDetails(payload.routes, {
       userId,
       mode: payload.mode,
       computedFor: payload.computedFor,
@@ -211,13 +216,6 @@ function splitAt250(coords: number[][]): number[][][] {
   }
   if (cur.length >= 2) segs.push(cur);
   return segs;
-}
-
-function isDark(at: Date): boolean {
-  // IST night-time heuristics (plan FR-105) — lighting matters 18:00–06:00 IST
-  const istHour = (at.getTime() + 5.5 * 3600e3) % 86400e3 / 3600e3;
-  const h = Math.floor(istHour);
-  return h >= 18 || h < 6;
 }
 
 function norm(v: number, min: number, max: number): number {
@@ -312,7 +310,7 @@ function buildTradeOff(dto: RouteOptionDto, fastest: RouteOptionDto, safest: Rou
   if (extra > 30) text += `+${Math.round(extra / 60)} min over fastest`;
   if (delta !== 0) {
     text += text ? ', ' : '';
-    text += `${delta > 0 ? '+' : ''}${delta} safety points vs fastest`;
+    text += `${delta > 0 ? '+' : ''}${delta} night activity points vs fastest`;
   }
   if (dto === safest) text += text ? ' — safest option' : 'safest option';
   if (!text) text = dto === fastest ? 'fastest option' : 'balanced option';
@@ -357,7 +355,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 86400e3)}:${Math.floor((ist.getUTCHours() * 60 + ist.getUTCMinutes()) / 10)}`;
-  return `rec:equal-weights-v9:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
+  return `rec:equal-weights-v11-cameras:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
 }
 
 /**
@@ -366,7 +364,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
  */
 function routeIdFor(e: Evaluated, mode: Mode): string {
   return `rt_${createHash('sha256')
-    .update(getEnv().placesConfigured ? 'business-first-v2-google-live' : 'business-first-v2-local')
+    .update(getEnv().placesConfigured ? 'night-activity-v1-cameras-google-live' : 'night-activity-v1-cameras-local')
     .update(mode)
     .update(JSON.stringify(e.candidate.geometry))
     .digest('hex')

@@ -18,6 +18,7 @@ class SafetyDetailsScreen extends ConsumerWidget {
     'shops',
     'lights',
     'emergency',
+    'cameras',
     'activity',
     'community',
   ];
@@ -30,7 +31,6 @@ class SafetyDetailsScreen extends ConsumerWidget {
     ];
     final sortedSegments = [...route.segments]..sort((a, b) => a.score.compareTo(b.score));
     final weakest = sortedSegments.take(5).toList();
-    final summary = route.summary;
     final wide = NwBreakpoints.isWide(context);
 
     return Scaffold(
@@ -62,14 +62,14 @@ class SafetyDetailsScreen extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 18, wide ? 0 : 16, 32),
                     children: [
-                      Text('SCORE EXPLAINED', style: NwText.eyebrow),
+                      Text('NIGHT ACTIVITY SCORE', style: NwText.eyebrow),
                       const SizedBox(height: 6),
-                      Text('Why this route scores ${summary.safetyScore}', style: NwText.h1),
+                      Text('What goes into these points', style: NwText.h1),
                       const SizedBox(height: 8),
                       Text(
-                        'Every indicator is scored per road segment, then weighted and '
-                        'length-adjusted. Missing data lowers confidence — it is never '
-                        'treated as zero.',
+                        'More points mean more listed activity and support along the route. '
+                        'This is an activity estimate, not a safety rating. Missing data '
+                        'stays visible.',
                         style: NwText.bodyMuted,
                       ),
                       const SizedBox(height: 18),
@@ -279,7 +279,7 @@ class SafetyDetailsScreen extends ConsumerWidget {
                       ],
                       const SizedBox(height: 18),
                       const NwDataNote(
-                        text: 'NightWise safety scores are environmental estimates, not '
+                        text: 'NightWise activity scores are mapped-data estimates, not '
                             'guarantees of personal safety. Trust your instincts — if a '
                             'street feels wrong, leave it.',
                         icon: Icons.info_outline_rounded,
@@ -368,7 +368,7 @@ class _ScoreHero extends StatelessWidget {
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.7,
-                      color: NwColors.ink,
+                      color: NwColors.onDark,
                     ),
                   ),
                 ),
@@ -385,7 +385,7 @@ class _ScoreHero extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${NwTheme.scoreLabel(summary.safetyScore)} · '
+                  'Activity points · not a safety rating · '
                   '${(summary.confidence * 100).round()}% data confidence',
                   style: const TextStyle(
                     fontFamily: 'Inter',

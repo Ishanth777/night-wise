@@ -9,8 +9,8 @@
 - **Documentation Suite:** Updated `README.md` and added `ARCHITECTURE.md`, `API_DOCUMENTATION.md`, `DATABASE_DOCUMENTATION.md`, `SETUP_GUIDE.md`, `TESTING_GUIDE.md`, `CHANGELOG.md`, and `PROJECT_AUDIT_REPORT.md`.
 
 ### Changed
-- **Equal-Weight 5-Indicator Scoring:** Removed `road_quality` from active scoring (`0` weight) and set equal weights (`1/5`) across `shops`, `lights`, `emergency`, `activity`, and `community` in `backend/src/config/scoring.ts`.
-- **Missing-Data Redistribution & Daytime Mode:** Excluded street lighting during daytime (6:00 AM – 6:00 PM IST), set `darkPenalty = 0`, redistributed missing/daytime weights equally among active indicators, and computed confidence over active indicators.
+- **Equal-Weight 6-Indicator Scoring:** `road_quality` remains at `0` weight; `shops`, `lights`, `emergency`, `activity`, `community`, and `cameras` each have weight `1/6` in `backend/src/config/scoring.ts`.
+- **Sun-Aware Daytime Mode:** Street lighting is excluded when the sun is above `-3°`; missing lighting is unknown and creates no dark penalty, while measured zero coverage remains evidence.
 - **Footfall Estimation:** Updated `normalizeActivity` and `geodata.service.ts` to combine road-class base, hour-of-day factor, and nearby shop density instead of always reporting `limited_data`.
 - **Community Reports:** Restored `85` no-report baseline and fixed `normalizeReports` so user reports decrease the area's safety score proportional to severity/trust. Widened `reportsQuery` corridor to 100 m, set `reportCapRaw = 4`, and changed `createReport` status to `published` so submitted reports take effect immediately.
 - **Full Bengaluru Search:** Expanded Google Places `searchText` to `pageSize: 15` restricted to the Bengaluru bounding box with `formattedAddress`.

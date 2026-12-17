@@ -3,20 +3,21 @@
  * One round-trip set of batched GiST-backed ST_DWithin queries per route.
  * Maps raw rows onto scoring/SegmentInput with explicit provenance.
  */
-import type { PoolClient, Pool } from 'pg';
+import type { PoolClient } from 'pg';
 import { getPool } from '../db/pool.js';
-import { HOUR_ACTIVITY_FACTOR, ROAD_CLASS_ACTIVITY_BASE, type Mode, type RoadClass } from '../config/scoring.js';
+import { HOUR_ACTIVITY_FACTOR, ROAD_CLASS_ACTIVITY_BASE, SCORING, type Mode, type RoadClass } from '../config/scoring.js';
 import {
-  cellId, haversineM,
+  haversineM,
 } from '../lib/geo.js';
 import type {
   ActivityObservation, EmergencyObservation, LightObservation, ReportObservation, SegmentInput, ShopsObservation, ShopObservation,
 } from '../scoring/types.js';
+import { buildLightObservation, type LightSample } from '../scoring/normalizers/lightsFromSamples.js';
 import log from '../lib/logger.js';
 import type { GooglePlacesSession } from '../integrations/google-places.js';
 import { enrichGoogleCorridor } from './google-corridor.service.js';
 
-const SEG_SAMPLE_POINTS = 25;
+const LIGHT_SAMPLE_STEP_M = SCORING.lights.sampleStepM;
 
 export interface CorridorRequest {
   google?: GooglePlacesSession;
@@ -99,107 +100,110 @@ export async function corridorData(req: CorridorRequest): Promise<SegmentInput[]
 // ------------------------------------------------------------- lights
 
 interface LightsRows {
-  [i: number]: { count: number; verified: number; covered: number; sampled: number; maxGapM: number | null; provenance: 'verified' | 'osm' | 'model_est'; maxAgeDays: number | null };
+  [i: number]: LightObservation | null;
 }
 
-/**
- * NOTE (plan §6.3 truth): streetlights table may be EMPTY (no public Bengaluru
- * dataset verified yet). This query then yields coverage 0.0 with provenance
- * 'model_est' and the engine falls back to class priors at low confidence —
- * honestly labeled via the decision trace (§9.8).
- */
 async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<LightsRows> {
   const rad = req.lightRadiusM;
   const res = await client.query(
-    `WITH s AS (SELECT i, g FROM seg_idx),
-      -- First use the existing GiST geometry index to reduce the 196k-point
-      -- inventory to the lights close to each route segment. The geography
-      -- predicate then gives the exact metre-based result.
-      near AS MATERIALIZED (
-        SELECT s.i, s.g, l.geom, l.verified, l.source_updated_at,
-               ST_LineLocatePoint(s.g, l.geom) AS fraction
-        FROM s
-        JOIN streetlights l
+    `WITH s AS (
+        SELECT i, g, greatest(1, ceil(ST_Length(g::geography) / $2)::int) AS steps
+        FROM seg_idx
+      ), sample_points AS (
+        SELECT s.i, series.n AS sample_idx,
+               ST_LineInterpolatePoint(s.g, series.n::float8 / s.steps) AS point_geom
+        FROM s CROSS JOIN LATERAL generate_series(0, s.steps) AS series(n)
+      ), coverage_samples AS (
+        SELECT p.i, p.sample_idx, p.point_geom,
+          EXISTS (
+            SELECT 1 FROM streetlight_coverage c
+            WHERE c.geom && p.point_geom AND ST_Intersects(c.geom, p.point_geom)
+          ) AS in_coverage
+        FROM sample_points p
+      ), measured_samples AS (
+        SELECT c.i, c.sample_idx, c.in_coverage, nearest.distance_m
+        FROM coverage_samples c
+        LEFT JOIN LATERAL (
+          SELECT ST_Distance(l.geom::geography, c.point_geom::geography) AS distance_m
+          FROM streetlights l
+          WHERE c.in_coverage
+            AND ST_DWithin(l.geom::geography, c.point_geom::geography, $1)
+          ORDER BY l.geom::geography <-> c.point_geom::geography
+          LIMIT 1
+        ) nearest ON TRUE
+      ), sample_rollup AS (
+        SELECT i, json_agg(json_build_object(
+          'inCoverage', in_coverage,
+          'nearestLightM', distance_m
+        ) ORDER BY sample_idx) AS samples
+        FROM measured_samples GROUP BY i
+      ), segment_lights AS (
+        SELECT s.i, count(l.id)::int AS light_count,
+          max(EXTRACT(epoch FROM (now() - l.source_updated_at)) / 86400.0)
+            FILTER (WHERE l.source_updated_at IS NOT NULL) AS max_age_days
+        FROM seg_idx s
+        LEFT JOIN streetlights l
           ON l.geom && ST_Expand(s.g, $1 / 100000.0)
          AND ST_DWithin(l.geom::geography, s.g::geography, $1)
-      ),
-      per AS (
-        SELECT s.i,
-          count(n.geom)::int AS cnt,
-          count(n.geom) FILTER (WHERE n.verified)::int AS verified,
-          min(EXTRACT(epoch FROM (now() - n.source_updated_at)) / 86400.0)
-            FILTER (WHERE n.source_updated_at IS NOT NULL) AS max_age,
-          (SELECT coalesce(max(gap), 0) * ST_Length(s.g::geography)
-             FROM (
-               SELECT fraction - lag(fraction) OVER (ORDER BY fraction) AS gap
-               FROM near WHERE i = s.i
-             ) gaps) AS max_gap,
-          (SELECT count(*) FROM (
-             SELECT EXISTS (
-               SELECT 1 FROM near n
-               WHERE n.i = s.i
-                 AND ST_DWithin(n.geom::geography,
-                   ST_LineInterpolatePoint(s.g, series.n::float8 / $2)::geography, $1)
-             ) AS lit
-             FROM generate_series(0, $2) AS series(n)
-           ) samples WHERE samples.lit) AS covered
-        FROM s
-        LEFT JOIN near n ON n.i = s.i
-        GROUP BY s.i, s.g
+        GROUP BY s.i
+      ), road_lit AS (
+        SELECT s.i, (
+          SELECT r.lit_tag FROM roads r
+          WHERE ST_Intersects(r.geom, s.g)
+          ORDER BY ST_Length(ST_Intersection(r.geom, s.g)) DESC
+          LIMIT 1
+        ) AS lit_tag
+        FROM seg_idx s
       )
-     SELECT i, cnt, verified, max_gap, covered, max_age FROM per`,
-    [rad, SEG_SAMPLE_POINTS - 1],
+      SELECT r.i, r.samples, l.light_count, l.max_age_days, road_lit.lit_tag
+      FROM sample_rollup r
+      JOIN segment_lights l USING (i)
+      JOIN road_lit USING (i)`,
+    [rad, LIGHT_SAMPLE_STEP_M],
   );
 
   const out: LightsRows = {};
   for (const row of res.rows as Array<Record<string, unknown>>) {
     const i = Number(row.i);
-    const cnt = Number(row.cnt ?? 0);
-    out[i] = {
-      count: cnt,
-      verified: Number(row.verified ?? 0),
-      covered: cnt > 0 ? Math.round(Number(row.covered ?? 0)) : 0,
-      sampled: SEG_SAMPLE_POINTS,
-      maxGapM: cnt >= 2 && row.max_gap ? Number(row.max_gap) : null,
-      provenance: cnt > 0
-        ? (Number(row.verified ?? 0) > 0 ? 'verified' : 'model_est')
-        : 'model_est',
-      maxAgeDays: row.max_age != null ? Number(row.max_age) : null,
-    };
-  }
-  // Fallback (plan §6.3 layer 1): no verified lamp-post points exist for
-  // Bengaluru yet, so use the mapped OSM `lit` tag on the segment's dominant
-  // road. This is real, attributable data — never a fabricated lamp post.
-  //   lit=yes / 24/7  -> conservative 70% coverage, provenance 'osm'
-  //   lit=no / down   -> 0% coverage, provenance 'osm' (a real negative signal)
-  const tagRes = await client.query(
-    `SELECT s.i,
-       (SELECT r.lit_tag FROM roads r
-        WHERE ST_Intersects(r.geom, s.g)
-        ORDER BY ST_Length(ST_Intersection(r.geom, s.g)) DESC
-        LIMIT 1) AS lit_tag
-     FROM seg_idx s`,
-    [],
-  );
-  for (const row of tagRes.rows as Array<Record<string, unknown>>) {
-    const i = Number(row.i);
-    if (!out[i] || out[i].count > 0) continue;
-    const tag = row.lit_tag == null ? null : String(row.lit_tag);
-    if (tag === 'yes' || tag === '24/7') {
-      out[i] = {
-        count: 0, verified: 0, covered: Math.round(SEG_SAMPLE_POINTS * 0.7),
-        sampled: SEG_SAMPLE_POINTS, maxGapM: null,
-        provenance: 'osm', maxAgeDays: null,
-      };
-    } else if (tag === 'no' || tag === 'down') {
-      out[i] = {
-        count: 0, verified: 0, covered: 0,
-        sampled: SEG_SAMPLE_POINTS, maxGapM: null,
-        provenance: 'osm', maxAgeDays: null,
-      };
+    const samples = Array.isArray(row.samples) ? row.samples as LightSample[] : [];
+    let currentGapM = 0;
+    let maxGapM = 0;
+    for (const sample of samples) {
+      if (sample.inCoverage && sample.nearestLightM == null) {
+        currentGapM += LIGHT_SAMPLE_STEP_M;
+        maxGapM = Math.max(maxGapM, currentGapM);
+      } else {
+        currentGapM = 0;
+      }
     }
+    const official = buildLightObservation(samples, {
+      radiusM: rad,
+      lightCount: Number(row.light_count ?? 0),
+      maxGapM: maxGapM || null,
+      provenance: 'official',
+      maxAgeDays: row.max_age_days == null ? null : Number(row.max_age_days),
+    });
+    out[i] = official ?? osmLightObservation(row.lit_tag == null ? null : String(row.lit_tag), samples.length);
   }
   return out;
+}
+
+function osmLightObservation(tag: string | null, sampleCount: number): LightObservation | null {
+  const normalized = tag?.toLowerCase();
+  if (normalized !== 'yes' && normalized !== '24/7' && normalized !== 'no' && normalized !== 'down') return null;
+  const coveredPoints = normalized === 'yes' || normalized === '24/7'
+    ? Math.round(sampleCount * 0.7)
+    : 0;
+  return {
+    count: 0,
+    verifiedCount: 0,
+    estCount: 0,
+    sampledPoints: sampleCount,
+    coveredPoints,
+    maxGapM: null,
+    provenance: 'osm',
+    maxAgeDays: null,
+  };
 }
 
 // ---------------------------------------------------------------- shops
@@ -258,7 +262,7 @@ interface ReportsRows {
   [i: number]: ReportObservation[];
 }
 
-async function reportsQuery(client: PoolClient, req: CorridorRequest): Promise<ReportsRows> {
+async function reportsQuery(client: PoolClient, _req: CorridorRequest): Promise<ReportsRows> {
   const res = await client.query(
     `SELECT s.i, r.severity, r.trust_score, r.created_at,
             ST_SnapToGrid(r.geom, 0.0009)::text AS cell
@@ -289,11 +293,12 @@ interface EmergencyRows {
   [i: number]: EmergencyObservation;
 }
 
-async function emergencyQuery(client: PoolClient, req: CorridorRequest): Promise<EmergencyRows> {
+async function emergencyQuery(client: PoolClient, _req: CorridorRequest): Promise<EmergencyRows> {
   const res = await client.query(
     `SELECT s.i,
             min(ST_Distance(e.geom::geography, s.g::geography)) FILTER (WHERE e.type='police') AS police_m,
-            min(ST_Distance(e.geom::geography, s.g::geography)) FILTER (WHERE e.type='hospital') AS hospital_m
+            min(ST_Distance(e.geom::geography, s.g::geography)) FILTER (WHERE e.type='hospital') AS hospital_m,
+            min(ST_Distance(e.geom::geography, s.g::geography)) FILTER (WHERE e.type='cctv') AS camera_m
      FROM seg_idx s
      JOIN emergency_locations e ON ST_DWithin(e.geom::geography, s.g::geography, 2000)
      GROUP BY s.i`,
@@ -304,6 +309,7 @@ async function emergencyQuery(client: PoolClient, req: CorridorRequest): Promise
     out[Number(row.i)] = {
       nearestPoliceM: row.police_m != null ? Math.round(Number(row.police_m)) : null,
       nearestHospitalM: row.hospital_m != null ? Math.round(Number(row.hospital_m)) : null,
+      nearestCameraM: row.camera_m != null ? Math.round(Number(row.camera_m)) : null,
       provenance: 'osm',
     };
   }
@@ -327,18 +333,7 @@ function buildSegmentInputs(
   for (let i = 0; i < segs.length; i++) {
     const coords = req.segments[i];
     const lengthM = polylineLengthM(coords);
-    const lightObs: LightObservation | null = lights[i]
-      ? {
-          count: lights[i].count,
-          verifiedCount: lights[i].verified,
-          estCount: Math.max(0, lights[i].count - lights[i].verified),
-          sampledPoints: lights[i].sampled,
-          coveredPoints: lights[i].covered,
-          maxGapM: lights[i].maxGapM,
-          provenance: lights[i].provenance,
-          maxAgeDays: lights[i].maxAgeDays,
-        }
-      : null;
+    const lightObs: LightObservation | null = lights[i] ?? null;
     const shopsObs: ShopsObservation | null = shops[i] ?? null;
     const hw = (roadByIndex[i]?.hw as RoadClass) ?? 'unknown';
     const roadBase = ROAD_CLASS_ACTIVITY_BASE[hw] ?? 0.35;
@@ -347,7 +342,7 @@ function buildSegmentInputs(
     const activity: ActivityObservation = {
       // model prior (plan §6.4 estimate-plane; road class × hour-of-day + nearby shop density)
       prior: Math.min(1, roadBase * hourFactor + shopBoost),
-      conf: shopsObs && shopsObs.total > 0 ? 0.6 : 0.45,
+      conf: shopsObs && shopsObs.total > 0 ? 0.72 : 0.55,
       provenance: 'model_est',
     };
     const reportsObs: ReportObservation[] = reports[i] ?? [];
@@ -433,6 +428,3 @@ function polylineLengthM(coords: number[][]): number {
   }
   return d;
 }
-
-let poolRef: Pool | null = null;
-void poolRef;

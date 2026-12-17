@@ -70,16 +70,30 @@ export function normalizeEmergency(obs: EmergencyObservation | null): Normalized
   if (!obs || (obs.nearestPoliceM == null && obs.nearestHospitalM == null)) {
     return { value: 0, conf: 0, status: 'unknown', basis: 'no_emergency_data' };
   }
-  const cl = clamp(obs.nearestPoliceM ?? 3000, 0, 3000);
-  const police = clamp01(1 - (cl - 150) / 850); // 150m→1.0, 1km→0
-  const ho = clamp01(1 - ((obs.nearestHospitalM ?? 4000) - 300) / 3700);
-  const value = Math.round(100 * (0.7 * police + 0.3 * ho));
+  const e = SCORING.emergency;
+  const police = clamp01(1 - ((obs.nearestPoliceM ?? e.policeFarM) - e.policeNearM) / (e.policeFarM - e.policeNearM));
+  const hospital = clamp01(1 - ((obs.nearestHospitalM ?? e.hospitalFarM) - e.hospitalNearM) / (e.hospitalFarM - e.hospitalNearM));
+  const value = Math.round(100 * (e.policeWeight * police + (1 - e.policeWeight) * hospital));
   const conf = obs.provenance === 'verified' || obs.provenance === 'official' ? 0.9 : 0.55;
   const status = value >= 60 ? 'good' : value >= 35 ? 'moderate' : 'poor';
   return {
     value, conf, status,
     basis: `emergency_${obs.provenance}`,
     details: { nearestPoliceM: obs.nearestPoliceM, nearestHospitalM: obs.nearestHospitalM },
+  };
+}
+
+/** Publicly mapped CCTV proximity. Missing OSM cameras are unknown, not zero. */
+export function normalizeCameras(obs: { nearestM: number | null; provenance: string } | null): Normalized {
+  if (!obs || obs.nearestM == null || obs.nearestM > SCORING.cameras.maxEvidenceM) {
+    return { value: 0, conf: 0, status: 'unknown', basis: 'no_mapped_camera_data' };
+  }
+  const value = Math.round(100 * clamp01(1 - obs.nearestM / SCORING.cameras.maxEvidenceM));
+  return {
+    value, conf: 0.45,
+    status: value >= 60 ? 'good' : value >= 30 ? 'moderate' : 'poor',
+    basis: `mapped_cameras_${obs.provenance}`,
+    details: { nearestCameraM: obs.nearestM, listedCameraCoverageOnly: true },
   };
 }
 

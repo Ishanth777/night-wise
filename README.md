@@ -1,6 +1,6 @@
 # NightWise
 
-Safety-aware night navigation for Bengaluru. NightWise generates real walking and vehicle (`car` / `two_wheeler`) routes via Valhalla, enriches vehicle travel times with live traffic via Google Routes API, and ranks candidate routes using environmental safety signals—**open businesses**, **street lighting** (191,192 verified BBMP lamp posts + OSM lamps), **emergency access**, **estimated footfall**, and **community safety reports**.
+Safety-aware night navigation for Bengaluru. NightWise generates real walking and vehicle (`car` / `two_wheeler`) routes via Valhalla, enriches vehicle travel times with live traffic via Google Routes API, and ranks candidate routes using environmental activity and support signals—**open businesses**, **street lighting** (the supplied BBMP inventory and coverage grid, with OSM `lit` fallback), **emergency access**, **estimated footfall**, **community safety reports**, and **mapped cameras**.
 
 > NightWise safety scores are environmental estimates based on available indicators, not guarantees of personal safety. Missing data is shown honestly; its weightage is distributed equally among available indicators and disclosed to the user.
 
@@ -19,9 +19,9 @@ Conventional navigation apps optimize primarily for minimum distance or travel t
 - Visualize segment-level safety directly on the map (green / orange / red) and explain score breakdowns in plain language.
 
 ## 4. Core Features
-- **Equal-weight safety scoring (5 active indicators):** Open businesses, Street lighting, Emergency access, Footfall, and Community reports (`20%` each at night; `25%` each during daytime when street lighting is excluded).
+- **Equal-weight safety scoring (6 active indicators):** Open businesses, street lighting, emergency access, estimated footfall, community reports, and mapped cameras (`1/6` each at night; daytime removes lighting and redistributes across the five active indicators).
 - **Dynamic weight redistribution:** Missing indicators are never fabricated or scored as zero; their weightage is redistributed equally among active indicators with an explicit notice in the UI.
-- **Daytime street-light exclusion (6:00 AM – 6:00 PM IST):** Street lighting is omitted during daylight hours, `darkPenalty` is zeroed, and confidence reflects the remaining active indicators.
+- **Sun-aware street-light exclusion:** Lighting matters only while solar elevation is below `-3°` at the route origin. Unknown lighting remains unknown and adds no dark-stretch penalty; only measured coverage creates that penalty.
 - **Traffic-aware travel times:** Optional Google Routes API (`DRIVE` / `TWO_WHEELER`, `TRAFFIC_AWARE`) integration on top of Valhalla geometry.
 - **Segment-level safety map:** Selected routes render segment-by-segment in theme-matched green (≥ 70), orange (40–69), and coral-red (< 40).
 - **Full Bengaluru place search:** Google Places (`searchText` restricted to the Bengaluru bounding box) with debounced live auto-suggestions and persistent recent searches, falling back to Photon / Nominatim.
@@ -126,7 +126,7 @@ See [TESTING_GUIDE.md](TESTING_GUIDE.md).
 See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
 ## 17. Database Information
-PostgreSQL 16 + PostGIS 3.4 with GiST spatial indexes. Current loaded Bengaluru dataset: **197,264** streetlights (191,192 verified BBMP + 6,072 OSM), **279,660** roads, **358,279** road segments, **42,385** shops, and **1,364** emergency locations. See [DATABASE_DOCUMENTATION.md](DATABASE_DOCUMENTATION.md).
+PostgreSQL 16 + PostGIS 3.4 with GiST spatial indexes. The supplied BBMP inventory contains **219,344 unique pole keys** and **3,920 coverage cells** after deduplication; the ingest job stamps the actual imported count in `data_sources`. Other loaded table counts depend on the local database. See [DATABASE_DOCUMENTATION.md](DATABASE_DOCUMENTATION.md).
 
 ## 18. External Integrations
 - **Valhalla:** Primary route geometry engine (self-hosted).

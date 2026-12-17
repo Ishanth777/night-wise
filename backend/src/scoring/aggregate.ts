@@ -12,12 +12,12 @@ import { clamp } from './util.js';
  *                   computed nearest-rank over ascending scores, matching §9.5)
  *   risk_penalty  = γ · (base − tail)
  *   dark_max      = max over segments of (1 − light_coverage) · (len/300), capped 0.5
- *   endpoint      = +5 if first or last segment is in the lowest quartile
+ *   endpoint      = +5 if first or last segment is in the lowest quartile and >= 5 pts below base
  *   score         = clamp(base − risk_penalty − 12·dark_max − endpoint, 0, 100)
  */
 export function aggregateRoute(
   segments: SegmentOutput[],
-  ctx: { mode: Mode; lightCoverageBySegment: number[]; darkHours?: boolean },
+  ctx: { mode: Mode; lightCoverageBySegment: Array<number | null>; darkHours?: boolean },
 ): Pick<RouteScoreOutput, 'baseScore' | 'riskPenalty' | 'darkPenalty' | 'endpointPenalty' | 'score'> {
   const agg = SCORING.aggregate;
   const gamma = SCORING.modes[ctx.mode].gamma;
@@ -41,7 +41,8 @@ export function aggregateRoute(
   const darkMax = ctx.darkHours === false
     ? 0
     : segments.reduce((mx, seg, i) => {
-        const coverage = ctx.lightCoverageBySegment[i] ?? 0;
+        const coverage = ctx.lightCoverageBySegment[i];
+        if (coverage == null) return mx;
         return Math.max(mx, Math.min(0.5, (1 - clamp(coverage, 0, 1)) * (seg.lengthM / 300)));
       }, 0);
   const darkPenalty = agg.darkMaxLengthPenalty * darkMax;
@@ -52,7 +53,8 @@ export function aggregateRoute(
     const q1Idx = Math.max(0, Math.ceil(0.25 * scores.length) - 1);
     const q1 = scores[q1Idx];
     const first = segments[0].score, last = segments[segments.length - 1].score;
-    if (first <= q1 || last <= q1) endpointPenalty = agg.endpointPenalty;
+    const weakEnd = (value: number) => value <= q1 && value <= base - agg.endpointMargin;
+    if (weakEnd(first) || weakEnd(last)) endpointPenalty = agg.endpointPenalty;
   }
 
   const score = clamp(

@@ -8,37 +8,47 @@ import 'package:flutter/material.dart';
 class NwColors {
   const NwColors._();
 
-  // Surfaces
-  static const canvas = Color(0xFFECECE6);
-  static const canvasDeep = Color(0xFFE2E3DA);
-  static const surface = Color(0xFFF8F8F3);
-  static const panel = Color(0xFFFFFFFF);
-  static const ink = Color(0xFF121410);
-  static const inkSoft = Color(0xFF2C2F28);
-  static const inkMuted = Color(0xFF4A4E43);
+  // Surfaces (Final NightWise Dark System)
+  static const canvas = Color(0xFF000000);
+  static const canvasDeep = Color(0xFF0A0A0A);
+  static const surface = Color(0xFF0A0A0A);
+  static const panel = Color(0xFF111111);
+  static const elevated = Color(0xFF1A1A1A);
+  static const ink = Color(0xFFFFFFFF);
+  static const inkSoft = Color(0xFFE5E5E5);
+  static const inkMuted = Color(0xFFB0B0B0);
 
-  // Accent
-  static const accent = Color(0xFFC8F25B);
-  static const accentSoft = Color(0xFFE7FAB6);
-  static const accentDeep = Color(0xFF9CCB26);
+  // Signature Accent (use sparingly)
+  static const accent = Color(0xFFC6F36A);
+  static const accentSoft = Color(0xFF1D2610);
+  static const accentDeep = Color(0xFFC6F36A);
+
+  // Route Colour System
+  static const fastest = Color(0xFFFF4545);
+  static const fastestSoft = Color(0xFF2B1313);
+  static const safest = Color(0xFFC6F36A);
+  static const safestSoft = Color(0xFF1D2610);
+  static const routeAlt = Color(0xFF858585);
+  static const routeInactive = Color(0xFF666666);
 
   // Lines & type
-  static const line = Color(0xFFE2E3DA);
-  static const lineStrong = Color(0xFFCFD1C5);
+  static const line = Color(0xFF303030);
+  static const lineStrong = Color(0xFF424242);
   static const text = ink;
-  static const textMuted = Color(0xFF71766A);
-  static const textFaint = Color(0xFF9A9E93);
-  static const onDark = Color(0xFFF7F8F1);
-  static const onDarkMuted = Color(0xFFA4A99D);
+  static const textMuted = Color(0xFFB0B0B0);
+  static const textFaint = Color(0xFF777777);
+  static const onDark = Color(0xFF000000);
+  static const onDarkMuted = Color(0xFF666666);
 
   // Semantic
-  static const danger = Color(0xFFD94F3D);
-  static const dangerSoft = Color(0xFFFBE7E2);
-  static const warning = Color(0xFFD9952B);
-  static const warningSoft = Color(0xFFFBF0DA);
-  static const info = Color(0xFF3D63C9);
-  static const infoSoft = Color(0xFFE8EDFB);
-  static const success = Color(0xFF4C8A38);
+  static const danger = Color(0xFFFF4545);
+  static const dangerSoft = Color(0xFF2B1313);
+  // Keep supporting states inside the monochrome + lime + route-red palette.
+  static const warning = Color(0xFFB0B0B0);
+  static const warningSoft = Color(0xFF111111);
+  static const info = Color(0xFFB0B0B0);
+  static const infoSoft = Color(0xFF111111);
+  static const success = Color(0xFFC6F36A);
 
   // Legacy aliases kept so older widgets keep compiling while they are
   // migrated to the new tokens.
@@ -64,38 +74,38 @@ class NwText {
   const NwText._();
 
   static const display = TextStyle(
-    fontFamily: 'SpaceGrotesk',
-    fontWeight: FontWeight.w700,
-    fontSize: 34,
-    height: 1.05,
-    letterSpacing: -1.2,
+    fontFamily: 'Inter',
+    fontWeight: FontWeight.w600,
+    fontSize: 28,
+    height: 1.12,
+    letterSpacing: -0.7,
     color: NwColors.text,
   );
 
   static const h1 = TextStyle(
-    fontFamily: 'SpaceGrotesk',
-    fontWeight: FontWeight.w700,
-    fontSize: 27,
-    height: 1.1,
-    letterSpacing: -0.8,
+    fontFamily: 'Inter',
+    fontWeight: FontWeight.w600,
+    fontSize: 23,
+    height: 1.16,
+    letterSpacing: -0.5,
     color: NwColors.text,
   );
 
   static const h2 = TextStyle(
-    fontFamily: 'SpaceGrotesk',
+    fontFamily: 'Inter',
     fontWeight: FontWeight.w600,
-    fontSize: 21,
-    height: 1.2,
-    letterSpacing: -0.4,
+    fontSize: 18.5,
+    height: 1.24,
+    letterSpacing: -0.3,
     color: NwColors.text,
   );
 
   static const h3 = TextStyle(
-    fontFamily: 'SpaceGrotesk',
+    fontFamily: 'Inter',
     fontWeight: FontWeight.w600,
-    fontSize: 16.5,
-    height: 1.25,
-    letterSpacing: -0.2,
+    fontSize: 15.5,
+    height: 1.28,
+    letterSpacing: -0.15,
     color: NwColors.text,
   );
 
@@ -146,14 +156,14 @@ class NwText {
 
 class NwTheme {
   static ThemeData light() {
-    final base = ThemeData.light(useMaterial3: true);
+    final base = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.fromSeed(
       seedColor: NwColors.accent,
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: NwColors.ink,
       onPrimary: NwColors.onDark,
       secondary: NwColors.accent,
-      onSecondary: NwColors.ink,
+      onSecondary: NwColors.onDark,
       surface: NwColors.surface,
       onSurface: NwColors.ink,
       outline: NwColors.lineStrong,
@@ -187,7 +197,8 @@ class NwTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: NwColors.panel,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         hintStyle: const TextStyle(
           fontFamily: 'Inter',
           color: NwColors.textFaint,
@@ -319,7 +330,8 @@ class NwTheme {
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: NwColors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(NwRadii.sheet)),
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(NwRadii.sheet)),
         ),
         showDragHandle: false,
       ),
@@ -374,17 +386,15 @@ class NwTheme {
   // Backwards-compatible entry point used by app.dart.
   static ThemeData dark() => light();
 
-  /// Colour used for score bars and map geometry. Always paired with a word.
+  /// Colour used for score bars and safety indicators. Always paired with a word.
   static Color scoreColor(int score) {
-    if (score >= 70) return NwColors.accentDeep;
-    if (score >= 45) return NwColors.warning;
-    return NwColors.danger;
+    if (score >= 70) return NwColors.accent;
+    return NwColors.textMuted;
   }
 
   static Color scoreSoft(int score) {
     if (score >= 70) return NwColors.accentSoft;
-    if (score >= 45) return NwColors.warningSoft;
-    return NwColors.dangerSoft;
+    return NwColors.panel;
   }
 
   static String scoreWord(int score) {
@@ -401,7 +411,6 @@ class NwTheme {
 
   static Color confidenceColor(double confidence) {
     if (confidence >= 0.6) return NwColors.ink;
-    if (confidence >= 0.35) return NwColors.warning;
     return NwColors.textMuted;
   }
 }

@@ -58,6 +58,7 @@ export interface ReportObservation {
 export interface EmergencyObservation {
   nearestPoliceM: number | null;
   nearestHospitalM: number | null;
+  nearestCameraM?: number | null;
   provenance: Provenance;
 }
 
@@ -80,6 +81,7 @@ export interface SegmentInput {
   activity: ActivityObservation | null;
   reports: ReportObservation[];
   emergency: EmergencyObservation | null;
+  cameras?: { nearestM: number | null; provenance: Provenance } | null;
   roadQuality: RoadQualityObservation | null;
 }
 

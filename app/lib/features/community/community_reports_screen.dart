@@ -17,10 +17,12 @@ class CommunityReportsScreen extends ConsumerStatefulWidget {
   const CommunityReportsScreen({super.key});
 
   @override
-  ConsumerState<CommunityReportsScreen> createState() => _CommunityReportsScreenState();
+  ConsumerState<CommunityReportsScreen> createState() =>
+      _CommunityReportsScreenState();
 }
 
-class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen> {
+class _CommunityReportsScreenState
+    extends ConsumerState<CommunityReportsScreen> {
   final Map<int, CommunityReport> _overrides = {};
   int? _voting;
   bool _expanded = false;
@@ -29,7 +31,9 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
     if (_voting != null) return;
     setState(() => _voting = report.id);
     try {
-      final result = await ref.read(reportsRepositoryProvider).vote(id: report.id, vote: vote);
+      final result = await ref
+          .read(reportsRepositoryProvider)
+          .vote(id: report.id, vote: vote);
       if (!mounted) return;
       setState(() {
         _overrides[report.id] = report.withVote(result);
@@ -54,7 +58,9 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
         ..showSnackBar(
           SnackBar(
             content: Text(
-              error is AppFailure ? error.message : 'Could not record your vote.',
+              error is AppFailure
+                  ? error.message
+                  : 'Could not record your vote.',
             ),
           ),
         );
@@ -70,7 +76,8 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
     return NwAppShell(
       current: 'community',
       child: Padding(
-        padding: EdgeInsets.fromLTRB(wide ? 36 : 16, wide ? 28 : 14, wide ? 36 : 16, 8),
+        padding: EdgeInsets.fromLTRB(
+            wide ? 36 : 16, wide ? 28 : 14, wide ? 36 : 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -114,7 +121,8 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
             reports.when(
               loading: () => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+                child:
+                    Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
               ),
               error: (error, _) => NwErrorState(
                 title: 'Could not load reports',
@@ -130,7 +138,8 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
                   return NwEmptyState(
                     icon: Icons.forum_outlined,
                     title: 'No published reports nearby',
-                    message: 'Reports appear here after a moderator publishes them. '
+                    message:
+                        'Reports appear here after a moderator publishes them. '
                         'Silence is not proof of safety — missing data never improves a score.',
                     action: () => context.push('/report'),
                     actionLabel: 'Add a report',
@@ -151,7 +160,8 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
                       Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 8),
                         child: TextButton.icon(
-                          onPressed: () => setState(() => _expanded = !_expanded),
+                          onPressed: () =>
+                              setState(() => _expanded = !_expanded),
                           icon: Icon(
                             _expanded
                                 ? Icons.keyboard_arrow_up_rounded
@@ -167,7 +177,8 @@ class _CommunityReportsScreenState extends ConsumerState<CommunityReportsScreen>
                       ),
                     const SizedBox(height: 12),
                     const NwDataNote(
-                      text: 'Votes are a moderation signal. A report never changes a '
+                      text:
+                          'Votes are a moderation signal. A report never changes a '
                           'route score until a moderator publishes it.',
                       icon: Icons.shield_outlined,
                     ),
@@ -201,10 +212,11 @@ class _Explainer extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: NwColors.ink,
+              color: NwColors.onDark,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.groups_outlined, size: 18, color: NwColors.accent),
+            child: const Icon(Icons.groups_outlined,
+                size: 18, color: NwColors.ink),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -217,7 +229,7 @@ class _Explainer extends StatelessWidget {
                     fontFamily: 'SpaceGrotesk',
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: NwColors.ink,
+                    color: NwColors.onDark,
                   ),
                 ),
                 SizedBox(height: 4),
@@ -228,7 +240,7 @@ class _Explainer extends StatelessWidget {
                     fontFamily: 'Inter',
                     fontSize: 11.5,
                     height: 1.45,
-                    color: NwColors.inkMuted,
+                    color: const Color(0xFF424B31),
                   ),
                 ),
               ],
@@ -308,7 +320,8 @@ class _ReportCard extends StatelessWidget {
           const SizedBox(height: 9),
           Row(
             children: [
-              const Icon(Icons.place_outlined, size: 12, color: NwColors.textMuted),
+              const Icon(Icons.place_outlined,
+                  size: 12, color: NwColors.textMuted),
               const SizedBox(width: 4),
               Text(
                 report.point.toString(),
@@ -394,14 +407,18 @@ class _VoteButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 14, color: NwColors.ink),
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? NwColors.onDark : NwColors.ink,
+                ),
                 const SizedBox(width: 4),
                 Text(
                   label,
                   style: NwText.small.copyWith(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: NwColors.ink,
+                    color: selected ? NwColors.onDark : NwColors.ink,
                   ),
                 ),
               ],

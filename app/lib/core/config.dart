@@ -3,15 +3,15 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 
 /// Runtime configuration. Override at build time:
-///   flutter run --dart-define=NIGHTWISE_API_URL=http://192.168.1.10:3000/api
+///   flutter run --dart-define=NIGHTWISE_API_URL=http://192.168.1.10:3030/api
 class AppConfig {
   static String get apiBaseUrl {
     const defined = String.fromEnvironment('NIGHTWISE_API_URL');
     if (defined.isNotEmpty) return defined;
-    if (kIsWeb) return 'http://localhost:3000/api';
+    if (kIsWeb) return 'http://localhost:3030/api';
     // Android emulator reaches the host machine through 10.0.2.2.
-    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:3000/api';
-    return 'http://localhost:3000/api';
+    if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:3030/api';
+    return 'http://localhost:3030/api';
   }
 
   /// Bengaluru service area (plan §11.2) — client-side guard mirrors backend.

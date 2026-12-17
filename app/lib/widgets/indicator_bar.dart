@@ -104,6 +104,8 @@ class IndicatorBar extends StatelessWidget {
         return Icons.forum_outlined;
       case 'emergency':
         return Icons.local_police_outlined;
+      case 'cameras':
+        return Icons.videocam_outlined;
       case 'road_quality':
         return Icons.add_road;
       default:

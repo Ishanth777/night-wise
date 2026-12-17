@@ -88,7 +88,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: SafeArea(
                     child: Center(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 48, vertical: 32),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 420),
                           child: form,
@@ -170,13 +171,13 @@ class _AuthForm extends StatelessWidget {
             Text('WELCOME TO NIGHTWISE', style: NwText.eyebrow),
             const SizedBox(height: 6),
             Text(
-              registering ? 'Plan nights\nwith more confidence.' : 'Good to see\nyou again.',
+              registering ? 'Create your NightWise account' : 'Welcome back',
               style: NwText.h1.copyWith(fontSize: 32),
             ),
             const SizedBox(height: 10),
             Text(
               registering
-                  ? 'Create an account to compare safety-ranked routes. No location history is kept.'
+                  ? 'Join us for safer journeys in Bengaluru.'
                   : 'Sign in to compare routes by lighting, activity and real opening hours.',
               style: NwText.bodyMuted,
             ),
@@ -217,7 +218,8 @@ class _AuthForm extends StatelessWidget {
               validator: (value) {
                 final text = value?.trim() ?? '';
                 if (text.isEmpty) return 'Email is required';
-                final valid = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text);
+                final valid =
+                    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text);
                 if (!valid) return 'Enter a valid email address';
                 return null;
               },
@@ -227,8 +229,9 @@ class _AuthForm extends StatelessWidget {
               controller: password,
               obscureText: obscure,
               textInputAction: TextInputAction.done,
-              autofillHints:
-                  registering ? const [AutofillHints.newPassword] : const [AutofillHints.password],
+              autofillHints: registering
+                  ? const [AutofillHints.newPassword]
+                  : const [AutofillHints.password],
               onFieldSubmitted: (_) {
                 if (!loading) onSubmit();
               },
@@ -240,7 +243,9 @@ class _AuthForm extends StatelessWidget {
                   tooltip: obscure ? 'Show password' : 'Hide password',
                   onPressed: onToggleObscure,
                   icon: Icon(
-                    obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                    obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
                     size: 19,
                   ),
                 ),
@@ -248,7 +253,8 @@ class _AuthForm extends StatelessWidget {
               validator: (value) {
                 final text = value ?? '';
                 if (text.isEmpty) return 'Password is required';
-                if (registering && text.length < 8) return 'Use at least 8 characters';
+                if (registering && text.length < 8)
+                  return 'Use at least 8 characters';
                 return null;
               },
             ),
@@ -263,7 +269,8 @@ class _AuthForm extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.error_outline_rounded, color: NwColors.danger, size: 17),
+                    const Icon(Icons.error_outline_rounded,
+                        color: NwColors.danger, size: 17),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -282,8 +289,10 @@ class _AuthForm extends StatelessWidget {
             ],
             const SizedBox(height: 20),
             NwActionButton(
-              label: registering ? 'Create my account' : 'Sign in',
-              icon: registering ? Icons.arrow_forward_rounded : Icons.arrow_forward_rounded,
+              label: registering ? 'Create Account' : 'Sign In',
+              icon: registering
+                  ? Icons.arrow_forward_rounded
+                  : Icons.arrow_forward_rounded,
               busy: loading,
               onPressed: loading ? null : onSubmit,
             ),
@@ -317,7 +326,7 @@ class _BrandPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: NwColors.ink,
+      color: NwColors.canvas,
       padding: const EdgeInsets.fromLTRB(48, 36, 48, 36),
       child: Stack(
         children: [
@@ -331,10 +340,11 @@ class _BrandPanel extends StatelessWidget {
                 children: [
                   const NwLogo(size: 40, dark: false),
                   const SizedBox(width: 10),
-                  const NwWordmark(size: 19, color: NwColors.onDark),
+                  const NwWordmark(size: 19, color: NwColors.ink),
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       border: Border.all(color: Colors.white24),
                       borderRadius: BorderRadius.circular(99),
@@ -353,28 +363,34 @@ class _BrandPanel extends StatelessWidget {
                 ],
               ),
               const Spacer(),
-              const Text(
-                'Come home\nwith more\nconfidence.',
+              const Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: 'Travel '),
+                  TextSpan(
+                    text: 'safe.',
+                    style: TextStyle(color: NwColors.accent),
+                  ),
+                  TextSpan(text: '\nEven at night.'),
+                ]),
                 style: TextStyle(
                   fontFamily: 'SpaceGrotesk',
                   fontSize: 52,
                   height: 0.98,
                   letterSpacing: -2.2,
                   fontWeight: FontWeight.w700,
-                  color: NwColors.onDark,
+                  color: NwColors.ink,
                 ),
               ),
               const SizedBox(height: 20),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
                 child: const Text(
-                  'NightWise ranks walking and driving routes by street lighting, '
-                  'open businesses, activity and community reports — not just speed.',
+                  'Smart routes. Real-world activity estimates. A safer Bengaluru, together.',
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 14,
                     height: 1.55,
-                    color: NwColors.onDarkMuted,
+                    color: NwColors.inkMuted,
                   ),
                 ),
               ),
@@ -383,22 +399,28 @@ class _BrandPanel extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: const [
-                  _FeaturePill(icon: Icons.lightbulb_outline, label: 'Lighting-aware'),
-                  _FeaturePill(icon: Icons.storefront_outlined, label: 'Real opening hours'),
-                  _FeaturePill(icon: Icons.shield_outlined, label: 'Honest confidence'),
+                  _FeaturePill(
+                      icon: Icons.shield_outlined,
+                      label: 'Safety-first routing'),
+                  _FeaturePill(
+                      icon: Icons.location_on_outlined,
+                      label: 'Route insights'),
+                  _FeaturePill(
+                      icon: Icons.groups_outlined, label: 'Community reports'),
                 ],
               ),
               const SizedBox(height: 32),
               const Row(
                 children: [
-                  Icon(Icons.lock_outline_rounded, size: 13, color: NwColors.onDarkMuted),
+                  Icon(Icons.lock_outline_rounded,
+                      size: 13, color: NwColors.inkMuted),
                   SizedBox(width: 6),
                   Text(
                     'No location history · tokens rotate · Bengaluru-only',
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 10.5,
-                      color: NwColors.onDarkMuted,
+                      color: NwColors.inkMuted,
                     ),
                   ),
                 ],
@@ -436,7 +458,7 @@ class _FeaturePill extends StatelessWidget {
               fontFamily: 'Inter',
               fontSize: 11,
               fontWeight: FontWeight.w500,
-              color: NwColors.onDark,
+              color: NwColors.ink,
             ),
           ),
         ],

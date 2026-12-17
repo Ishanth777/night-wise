@@ -2,21 +2,16 @@
 
 ## Engine & Extensions
 - **DBMS:** PostgreSQL 16 with **PostGIS 3.4** (`geography` and `geometry(Point|LineString, 4326)` with GiST spatial indexes).
-- **Migrations:** Tracked in `schema_migrations` (`backend/src/db/migrations/0001_initial_schema.sql`, `0002_hours_evaluator.sql`, `0003_profile_prefs_votes.sql`), applied via `./scripts/migrate.sh`.
+- **Migrations:** Tracked in `schema_migrations` (`backend/src/db/migrations/0001_initial_schema.sql` through `0005_streetlight_coverage.sql`), applied via `./scripts/migrate.sh`.
 
 ## Core Tables & Current Dataset
 | Table | Purpose | Current Rows |
 |---|---|---|
-| `streetlights` | Street lamp locations (`bbmp_streetlights` verified + `osm_overpass_streetlamps`) | 197,264 |
-| `roads` | OSM road network with class and raw tags (`surface`, `lit`, etc.) | 279,660 |
-| `road_segments` | Pre-split road segments | 358,279 |
-| `shops` | OSM POIs/businesses with categories and `opening_hours` | 42,385 |
-| `emergency_locations` | Police stations, hospitals, and clinics | 1,364 |
-| `safety_reports` | User-submitted hazard reports (`status`, `severity`, `trust_score`, `geom`) | 5 |
-| `safety_report_votes` | Confirm/deny votes per user and report | 0 |
-| `users` / `refresh_tokens` | User accounts, preferences, and rotating JWT refresh tokens | 6 / 17 |
-| `saved_routes` / `route_details` | User-saved routes (max 2) and 24-hour archived route payloads | 0 / 8 |
-| `data_sources` | Ingestion provenance and row counts | 4 |
+| `streetlights` | Street lamp locations including the supplied BBMP inventory and other sources | Read from `data_sources` after `npm run ingest:streetlights` |
+| `streetlight_coverage` | BBMP 0.0025-degree coverage cells | 3,920 in the supplied input; imported row count is database-dependent |
+| `roads`, `road_segments`, `shops`, `emergency_locations` | OSM roads, segments, businesses and mapped support facilities | Database-dependent; query the active database |
+| `safety_reports`, `safety_report_votes`, `users`, `refresh_tokens`, `saved_routes`, `route_details` | User reports, accounts, preferences, and saved journeys | Database-dependent; query the active database |
+| `data_sources` | Ingestion provenance and row counts | Read from the active database |
 
 ## Spatial Query & Caching Notes
 - Corridor queries use a per-request `TEMP TABLE seg_idx` joined against `streetlights`, `shops`, `safety_reports`, and `emergency_locations` using GiST bounding-box pre-filtering + exact `ST_DWithin(..., geography, radiusM)`.

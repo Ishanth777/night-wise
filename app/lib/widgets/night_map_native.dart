@@ -6,7 +6,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
-import '../core/utils/geo.dart';
+import '../core/utils/route_classification.dart';
 import 'map_navigation.dart';
 
 /// MapLibre wrapper. Uses the bundled night raster style (OSM tiles for the
@@ -157,6 +157,12 @@ class NightMapState extends State<NightMap> {
 
   Future<void> _prepareNavigation() async {
     final controller = _controller!;
+    final selectedRoute = widget.routes.isEmpty ? null : widget.routes.first;
+    final selectedRouteColor = selectedRoute?.label == 'fastest'
+        ? '#FF4545'
+        : selectedRoute?.label == 'safest'
+            ? '#C6F36A'
+            : '#FFFFFF';
     await controller.addGeoJsonSource(
         'nw-remaining-route', _remainingRouteData);
     await controller.addLineLayer(
@@ -171,8 +177,8 @@ class NightMapState extends State<NightMap> {
     await controller.addLineLayer(
         'nw-remaining-route',
         'nw-remaining-line',
-        const LineLayerProperties(
-            lineColor: '#1976F3',
+        LineLayerProperties(
+            lineColor: selectedRouteColor,
             lineWidth: 7,
             lineJoin: 'round',
             lineCap: 'round'),
@@ -203,7 +209,7 @@ class NightMapState extends State<NightMap> {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 9
           ..strokeJoin = StrokeJoin.round);
-    canvas.drawPath(arrow, Paint()..color = const Color(0xFF1976F3));
+    canvas.drawPath(arrow, Paint()..color = NwColors.accent);
     final picture = recorder.endRecording();
     final bitmap = await picture.toImage(96, 96);
     final bytes = await bitmap.toByteData(format: ui.ImageByteFormat.png);
@@ -250,6 +256,7 @@ class NightMapState extends State<NightMap> {
       });
     }
 
+    final roles = classifyRoutes(widget.routes);
     for (final route in ordered) {
       final geometry = route.coordinates
           .map((c) => LatLng(c[1], c[0]))
@@ -257,60 +264,25 @@ class NightMapState extends State<NightMap> {
       if (geometry.length < 2) continue;
       final highlighted = widget.highlightedRouteId == null ||
           route.routeId == widget.highlightedRouteId;
-      // White casing keeps the safety-colored line legible on the map.
+      final colorHex = roles[route.routeId]?.polylineHex ?? '#858585';
       await controller.addLine(
         LineOptions(
           geometry: geometry,
-          lineColor: '#F8F8F3',
-          lineWidth: highlighted ? 11 : 7,
-          lineOpacity: highlighted ? 0.95 : 0.7,
+          lineColor: highlighted ? '#FFFFFF' : '#000000',
+          lineWidth: highlighted ? 10 : 6.5,
+          lineOpacity: highlighted ? 0.92 : 0.7,
           lineJoin: 'round',
         ),
       );
-      if (highlighted && route.segments.isNotEmpty) {
-        var drawnSegment = false;
-        for (final seg in route.segments) {
-          final slice = Geo.slicePolyline(
-            route.coordinates,
-            seg.startM.toDouble(),
-            seg.endM.toDouble(),
-          );
-          if (slice.length < 2) continue;
-          drawnSegment = true;
-          await controller.addLine(
-            LineOptions(
-              geometry: slice.map((c) => LatLng(c[1], c[0])).toList(growable: false),
-              lineColor: Geo.safetyHexColor(seg.score),
-              lineWidth: 6.5,
-              lineOpacity: 1,
-              lineJoin: 'round',
-            ),
-          );
-        }
-        if (!drawnSegment) {
-          await controller.addLine(
-            LineOptions(
-              geometry: geometry,
-              lineColor: Geo.safetyHexColor(route.summary.safetyScore),
-              lineWidth: 6.5,
-              lineOpacity: 1,
-              lineJoin: 'round',
-            ),
-          );
-        }
-      } else {
-        await controller.addLine(
-          LineOptions(
-            geometry: geometry,
-            lineColor: highlighted
-                ? Geo.safetyHexColor(route.summary.safetyScore)
-                : '#8B8F83',
-            lineWidth: highlighted ? 6.5 : 4,
-            lineOpacity: highlighted ? 1 : 0.65,
-            lineJoin: 'round',
-          ),
-        );
-      }
+      await controller.addLine(
+        LineOptions(
+          geometry: geometry,
+          lineColor: colorHex,
+          lineWidth: highlighted ? 6.5 : 4,
+          lineOpacity: highlighted ? 1 : 0.85,
+          lineJoin: 'round',
+        ),
+      );
     }
 
     if (widget.origin != null) {

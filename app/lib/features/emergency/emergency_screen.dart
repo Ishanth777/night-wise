@@ -161,6 +161,33 @@ class EmergencyScreen extends ConsumerWidget {
   }
 
   Future<void> _call(BuildContext context, String number) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: NwColors.panel,
+        title: Text('Call $number?', style: NwText.h2),
+        content: const Text(
+          'NightWise will open your device dialler. No automatic alert is sent by NightWise.',
+          style: NwText.bodyMuted,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: NwColors.danger,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 42),
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Dial $number'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
     final uri = Uri(scheme: 'tel', path: number);
     try {
       final launched = await launchUrl(uri);
@@ -198,8 +225,9 @@ class _HeroCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: NwColors.ink,
+        color: NwColors.panel,
         borderRadius: BorderRadius.circular(NwRadii.card),
+        border: Border.all(color: NwColors.danger.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,20 +251,20 @@ class _HeroCard extends StatelessWidget {
                     Text(
                       'In immediate danger?',
                       style: TextStyle(
-                        fontFamily: 'SpaceGrotesk',
-                        fontSize: 19,
+                        fontFamily: 'Inter',
+                        fontSize: 18,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: -0.3,
-                        color: NwColors.onDark,
+                        letterSpacing: -0.2,
+                        color: NwColors.ink,
                       ),
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Call emergency services first.',
+                      'Call emergency services first. Opens your phone dialler.',
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 11.5,
-                        color: NwColors.onDarkMuted,
+                        color: NwColors.textMuted,
                       ),
                     ),
                   ],
@@ -252,7 +280,7 @@ class _HeroCard extends StatelessWidget {
               fontFamily: 'Inter',
               fontSize: 12,
               height: 1.5,
-              color: NwColors.onDarkMuted,
+              color: NwColors.textMuted,
             ),
           ),
           const SizedBox(height: 16),
@@ -269,7 +297,7 @@ class _HeroCard extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: NwColors.onDark,
+                    foregroundColor: NwColors.ink,
                     side: const BorderSide(color: Colors.white24),
                   ),
                   onPressed: () => onCall('100'),

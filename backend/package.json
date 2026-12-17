@@ -16,10 +16,9 @@
     "test:scoring": "vitest run src/scoring",
     "test:integration": "RUN_INTEGRATION=1 vitest run src/__tests__/integration",
     "migrate": "bash ../scripts/migrate.sh",
-    "seed:data-sources": "tsx src/db/seeds/dataSources.seed.ts",
     "ingest:osm": "tsx src/jobs/osm-ingest.job.ts",
-    "ingest:streetlights": "tsx src/jobs/streetlights-import.job.ts",
-    "openapi": "tsx src/api/schemas/generate-openapi.ts",
+    "ingest:streetlights": "tsx src/jobs/streetlights-ingest.job.ts",
+    "ingest:streetlights:geojson": "tsx src/jobs/streetlights-import.job.ts",
     "smoke": "bash ../scripts/smoke-api.sh"
   },
   "dependencies": {
@@ -55,6 +54,7 @@
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^2.1.8"
   }
 }

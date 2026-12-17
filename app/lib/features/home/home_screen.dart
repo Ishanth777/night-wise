@@ -559,42 +559,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             Positioned(
               top: 86,
               right: 24,
-              bottom: 24,
+              bottom: 52,
               width: 408,
               child: PointerInterceptor(
                 child: _PlannerCard(
-                origin: origin,
-                destination: destination,
-                start: start,
-                mode: mode,
-                vehicleType: vehicleType,
-                slider: slider,
-                departure: departure,
-                error: _error,
-                finding: _finding,
-                onStart: _openStartSheet,
-                onDestination: () => context.push<String>('/search').then((result) {
-                  if (!mounted) return;
-                  setState(() {
-                    _error = null;
-                    if (result == 'pick_on_map') {
-                      _pickingStartOnMap = false;
-                      _pickingDestinationOnMap = true;
-                    }
-                  });
-                }),
-                onClearDestination: () =>
-                    ref.read(destinationProvider.notifier).state = null,
-                onSwap: _swapEndpoints,
-                onMode: (value) =>
-                    ref.read(modeProvider.notifier).state = value,
-                onVehicle: (value) =>
-                    ref.read(vehicleTypeProvider.notifier).state = value,
-                onSlider: (value) =>
-                    ref.read(safetySliderProvider.notifier).state = value,
-                onTime: _pickDeparture,
-                onFind: _findRoutes,
-                onInfo: _showHowItWorks,
+                  origin: origin,
+                  destination: destination,
+                  start: start,
+                  mode: mode,
+                  vehicleType: vehicleType,
+                  slider: slider,
+                  departure: departure,
+                  error: _error,
+                  finding: _finding,
+                  onStart: _openStartSheet,
+                  onDestination: () =>
+                      context.push<String>('/search').then((result) {
+                    if (!mounted) return;
+                    setState(() {
+                      _error = null;
+                      if (result == 'pick_on_map') {
+                        _pickingStartOnMap = false;
+                        _pickingDestinationOnMap = true;
+                      }
+                    });
+                  }),
+                  onClearDestination: () =>
+                      ref.read(destinationProvider.notifier).state = null,
+                  onSwap: _swapEndpoints,
+                  onMode: (value) =>
+                      ref.read(modeProvider.notifier).state = value,
+                  onVehicle: (value) =>
+                      ref.read(vehicleTypeProvider.notifier).state = value,
+                  onSlider: (value) =>
+                      ref.read(safetySliderProvider.notifier).state = value,
+                  onTime: _pickDeparture,
+                  onFind: _findRoutes,
+                  onInfo: _showHowItWorks,
                 ),
               ),
             )
@@ -602,68 +603,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             DraggableScrollableSheet(
               // Start as a compact, Google-Maps-style route card. The map and
               // destination pin remain the primary view; drag up for options.
-              initialChildSize: 0.30,
-              minChildSize: 0.22,
+              initialChildSize: 0.62,
+              minChildSize: 0.30,
               maxChildSize: 0.88,
               snap: true,
-              snapSizes: const [0.22, 0.30, 0.58, 0.88],
+              snapSizes: const [0.36, 0.62, 0.80, 0.88],
               builder: (context, scrollController) => PointerInterceptor(
                 child: NwSheet(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
-                expand: true,
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  child: _PlannerContent(
-                    origin: origin,
-                    destination: destination,
-                    start: start,
-                    mode: mode,
-                    vehicleType: vehicleType,
-                    slider: slider,
-                    departure: departure,
-                    error: _error,
-                    finding: _finding,
-                    onStart: _openStartSheet,
-                    onDestination: () => context.push('/search').then((_) {
-                      if (mounted) setState(() => _error = null);
-                    }),
-                    onClearDestination: () =>
-                        ref.read(destinationProvider.notifier).state = null,
-                    onSwap: _swapEndpoints,
-                    onMode: (value) =>
-                        ref.read(modeProvider.notifier).state = value,
-                    onVehicle: (value) =>
-                        ref.read(vehicleTypeProvider.notifier).state = value,
-                    onSlider: (value) =>
-                        ref.read(safetySliderProvider.notifier).state = value,
-                    onTime: _pickDeparture,
-                    onFind: _findRoutes,
-                    onInfo: _showHowItWorks,
-                    dense: true,
-                  ),
-                ),
-              ),
-            ),
-            ),
-
-          if (!wide)
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 0,
-              child: IgnorePointer(
-                child: Container(
-                  height: 24,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, NwColors.canvas],
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
+                  expand: true,
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    child: _PlannerContent(
+                      origin: origin,
+                      destination: destination,
+                      start: start,
+                      mode: mode,
+                      vehicleType: vehicleType,
+                      slider: slider,
+                      departure: departure,
+                      error: _error,
+                      finding: _finding,
+                      onStart: _openStartSheet,
+                      onDestination: () => context.push('/search').then((_) {
+                        if (mounted) setState(() => _error = null);
+                      }),
+                      onClearDestination: () =>
+                          ref.read(destinationProvider.notifier).state = null,
+                      onSwap: _swapEndpoints,
+                      onMode: (value) =>
+                          ref.read(modeProvider.notifier).state = value,
+                      onVehicle: (value) =>
+                          ref.read(vehicleTypeProvider.notifier).state = value,
+                      onSlider: (value) =>
+                          ref.read(safetySliderProvider.notifier).state = value,
+                      onTime: _pickDeparture,
+                      onFind: _findRoutes,
+                      onInfo: _showHowItWorks,
+                      dense: true,
                     ),
                   ),
                 ),
               ),
             ),
+          if (wide)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: PointerInterceptor(
+                child: const _BottomStatusBar(compact: false),
+              ),
+            )
         ],
       ),
     );
@@ -892,7 +883,7 @@ class _PlannerContent extends StatelessWidget {
               const Icon(Icons.route_rounded, size: 18, color: NwColors.ink),
               const SizedBox(width: 8),
               const Expanded(
-                  child: Text('Plan a safer route', style: NwText.h2)),
+                  child: Text('Where are you heading?', style: NwText.h2)),
               NwIconButton(
                 icon: Icons.info_outline_rounded,
                 tooltip: 'How scoring works',
@@ -1071,7 +1062,8 @@ class _PlannerContent extends StatelessWidget {
                   background: vehicleType == option.$1
                       ? NwColors.accent
                       : NwColors.panel,
-                  color: NwColors.ink,
+                  color:
+                      vehicleType == option.$1 ? NwColors.onDark : NwColors.ink,
                   onTap: () => onVehicle(option.$1),
                 ),
             ],
@@ -1151,7 +1143,7 @@ class _PlannerContent extends StatelessWidget {
 
         SizedBox(height: dense ? 12 : 16),
         NwActionButton(
-          label: 'Find safer routes',
+          label: 'Compare night routes',
           icon: Icons.arrow_forward_rounded,
           busy: finding,
           onPressed: onFind,
@@ -1288,19 +1280,40 @@ class _SheetOption extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: NwColors.ink),
+              Icon(
+                icon,
+                size: 20,
+                color: highlighted ? NwColors.onDark : NwColors.ink,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: NwText.label.copyWith(fontSize: 13.5)),
+                    Text(
+                      title,
+                      style: NwText.label.copyWith(
+                        fontSize: 13.5,
+                        color: highlighted ? NwColors.onDark : NwColors.ink,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: NwText.small),
+                    Text(
+                      subtitle,
+                      style: NwText.small.copyWith(
+                        color: highlighted
+                            ? NwColors.onDarkMuted
+                            : NwColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_rounded, size: 17),
+              Icon(
+                Icons.arrow_forward_rounded,
+                size: 17,
+                color: highlighted ? NwColors.onDark : NwColors.ink,
+              ),
             ],
           ),
         ),
@@ -1403,4 +1416,120 @@ class _HowRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BottomStatusBar extends StatelessWidget {
+  const _BottomStatusBar({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: NwColors.canvasDeep,
+        border: Border(top: BorderSide(color: NwColors.line)),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 14 : 24,
+        vertical: compact ? 8 : 10,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: NwColors.accent,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Environmental route estimates · Data availability varies',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: NwColors.textMuted,
+                ),
+              ),
+            ),
+            if (!compact) ...[
+              Container(width: 28, height: 1, color: NwColors.line),
+              const SizedBox(width: 10),
+            ],
+            SizedBox(
+              width: compact ? 36 : 46,
+              height: compact ? 16 : 20,
+              child: CustomPaint(painter: _VidhanaSoudhaPainter()),
+            ),
+            const SizedBox(width: 8),
+            if (!compact) ...[
+              Container(width: 14, height: 1, color: NwColors.line),
+              const SizedBox(width: 10),
+            ],
+            Text(
+              'A SAFER BENGALURU, TOGETHER',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: compact ? 9 : 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: compact ? 0.6 : 1.0,
+                color: NwColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VidhanaSoudhaPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = NwColors.textMuted
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    final w = size.width;
+    final h = size.height;
+    // Base & wings
+    canvas.drawRect(Rect.fromLTWH(w * 0.05, h * 0.55, w * 0.90, h * 0.42), p);
+    // Central portico
+    canvas.drawRect(Rect.fromLTWH(w * 0.34, h * 0.38, w * 0.32, h * 0.59), p);
+    // Central dome
+    canvas.drawArc(
+      Rect.fromLTWH(w * 0.40, h * 0.14, w * 0.20, h * 0.26),
+      3.14159,
+      3.14159,
+      false,
+      p,
+    );
+    canvas.drawLine(Offset(w * 0.50, h * 0.04), Offset(w * 0.50, h * 0.14), p);
+    // Left & right corner domes
+    canvas.drawArc(
+      Rect.fromLTWH(w * 0.12, h * 0.38, w * 0.12, h * 0.18),
+      3.14159,
+      3.14159,
+      false,
+      p,
+    );
+    canvas.drawArc(
+      Rect.fromLTWH(w * 0.76, h * 0.38, w * 0.12, h * 0.18),
+      3.14159,
+      3.14159,
+      false,
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

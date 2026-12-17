@@ -127,7 +127,7 @@ class _MapPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF0B1220), Color(0xFF10243A), Color(0xFF0B1220)],
+        colors: [NwColors.canvasDeep, NwColors.panel, NwColors.canvasDeep],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, background);
 
@@ -186,7 +186,7 @@ class _MapPainter extends CustomPainter {
 
     marker(origin, NwColors.primary, 6);
     marker(destination, NwColors.risky, 7);
-    marker(current, const Color(0xFF60A5FA), 6);
+        marker(current, NwColors.accent, 6);
 
     if (current != null && destination != null) {
       final metres = Geo.distanceM(

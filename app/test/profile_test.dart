@@ -51,8 +51,9 @@ class FakeProfileRepository extends ProfileRepository {
   @override
   Future<UserProfile> profile() async {
     calls++;
-    if (fail)
+    if (fail) {
       throw AppFailure(FailureKind.network, 'Cannot load profile offline.');
+    }
     return UserProfile(
         userId: session.userId,
         email: session.email,

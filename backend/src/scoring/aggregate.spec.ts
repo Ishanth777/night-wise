@@ -12,7 +12,7 @@ import type { SegmentOutput } from './types.js';
  * scores — the engine's data-driven pipeline is tested separately.
  */
 
-function seg(id: string, index: number, score: number, len: number, coverage: number): SegmentOutput {
+function seg(id: string, index: number, score: number, len: number, _coverage: number): SegmentOutput {
   return {
     id, index, startM: 0, endM: len, lengthM: len,
     score, confidence: 0.7,

@@ -7,7 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
-import '../core/utils/geo.dart';
+import '../core/utils/route_classification.dart';
 import 'map_navigation.dart';
 
 @JS('NightWiseMap.init')
@@ -84,7 +84,7 @@ class _WebNightMapState extends State<NightMap> {
       ..width = '100%'
       ..height = '100%'
       ..position = 'relative'
-      ..backgroundColor = '#ECECE6';
+      ..backgroundColor = '#000000';
 
     ui_web.platformViewRegistry.registerViewFactory(
       _viewType,
@@ -153,6 +153,7 @@ class _WebNightMapState extends State<NightMap> {
     _lastRouteSignature = signature;
     _lastCentre = centreKey;
 
+    final roles = classifyRoutes(widget.routes);
     final payload = <String, dynamic>{
       'center': widget.center.toJson(),
       'zoom': widget.zoom,
@@ -179,22 +180,7 @@ class _WebNightMapState extends State<NightMap> {
             'id': route.routeId,
             'label': route.label,
             'coordinates': route.coordinates,
-            'color': Geo.safetyHexColor(route.summary.safetyScore),
-            'segments': [
-              for (final seg in route.segments)
-                () {
-                  final slice = Geo.slicePolyline(
-                    route.coordinates,
-                    seg.startM.toDouble(),
-                    seg.endM.toDouble(),
-                  );
-                  if (slice.length < 2) return null;
-                  return {
-                    'coordinates': slice,
-                    'color': Geo.safetyHexColor(seg.score),
-                  };
-                }(),
-            ].whereType<Map<String, dynamic>>().toList(),
+            'color': (roles[route.routeId]?.polylineHex) ?? '#858585',
           },
       ],
     };

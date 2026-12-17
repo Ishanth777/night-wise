@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/theme.dart';
 import 'nw_kit.dart';
 
-/// Safety score ring. The score is always presented as number + word, with the
-/// arc as a secondary cue — never colour alone.
+/// Night activity points are estimates, never safety ratings.
 class ScoreBadge extends StatelessWidget {
   const ScoreBadge({
     super.key,
@@ -21,10 +20,9 @@ class ScoreBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final word = grade ?? NwTheme.scoreWord(score);
     final arc = NwTheme.scoreColor(score);
     return Semantics(
-      label: 'Safety score $score out of 100, $word',
+      label: 'Night activity score $score out of 100. Not a safety rating.',
       child: SizedBox(
         width: size,
         height: size,
@@ -55,7 +53,7 @@ class ScoreBadge extends StatelessWidget {
                   ),
                   SizedBox(height: size * 0.03),
                   Text(
-                    word,
+                    '/100',
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: size * 0.115,

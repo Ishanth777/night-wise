@@ -119,6 +119,10 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   }
 
   Future<void> _endTrip() async {
+    if (!_gpsUnavailable && _progress.arrived) {
+      if (mounted) context.push('/journey-complete', extra: widget.args);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(

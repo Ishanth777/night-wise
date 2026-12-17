@@ -8,6 +8,7 @@ import '../../core/config.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/theme.dart';
+import '../../core/utils/route_classification.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/night_map.dart';
 import '../../widgets/nw_kit.dart';
@@ -275,11 +276,11 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               // Keep the route and destination visible on arrival. The full
               // comparison stays one upward drag away instead of permanently
               // covering most of the map on a phone.
-              initialChildSize: 0.54,
-              minChildSize: 0.30,
+              initialChildSize: 0.48,
+              minChildSize: 0.25,
               maxChildSize: 0.90,
               snap: true,
-              snapSizes: const [0.30, 0.54, 0.90],
+              snapSizes: const [0.25, 0.48, 0.90],
               builder: (context, scrollController) => PointerInterceptor(
                 child: _RoutesPanel(
                 recommendation: async.valueOrNull,
@@ -422,18 +423,17 @@ class _RoutesPanel extends StatelessWidget {
       );
     }
     if (error != null || recommendation == null) {
+      final hasError = error != null;
       final message = error is AppFailure
           ? (error! as AppFailure).message
-          : recommendation == null
-              ? 'No trip is selected. Pick a destination first.'
-              : 'Could not build routes right now.';
+          : hasError
+              ? 'Could not build routes right now. Please try again.'
+              : 'No trip is selected. Pick a destination first.';
       return NwErrorState(
-        title: recommendation == null
-            ? 'Nothing to compare yet'
-            : 'Routes unavailable',
+        title: hasError ? 'Routes unavailable' : 'Nothing to compare yet',
         message: message,
-        retryLabel: recommendation == null ? 'Back to map' : 'Try again',
-        onRetry: recommendation == null ? onHome : onRetry,
+        retryLabel: hasError ? 'Try again' : 'Back to map',
+        onRetry: hasError ? onRetry : onHome,
       );
     }
     final routes = recommendation!.routes;
@@ -446,15 +446,17 @@ class _RoutesPanel extends StatelessWidget {
       );
     }
 
-    RouteOption? pick(String label) {
+    final roles = classifyRoutes(routes);
+    RouteOption? pickRole(bool Function(RouteRole r) test) {
       for (final route in routes) {
-        if (route.label == label) return route;
+        final r = roles[route.routeId];
+        if (r != null && test(r)) return route;
       }
       return null;
     }
 
-    final safest = pick('safest');
-    final fastest = pick('fastest');
+    final safest = pickRole((r) => r.isSafest);
+    final fastest = pickRole((r) => r.isFastest);
     final summary = selected ?? safest ?? routes.first;
 
     return ListView(
@@ -489,6 +491,8 @@ class _RoutesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _TripLine(recommendation: recommendation!, summary: summary),
+        const SizedBox(height: 10),
+        const _RouteColorLegend(),
         if (safest != null &&
             fastest != null &&
             safest.routeId != fastest.routeId) ...[
@@ -501,6 +505,7 @@ class _RoutesPanel extends StatelessWidget {
             delay: i * 45,
             child: RouteCard(
               route: routes[i],
+              role: roles[routes[i].routeId],
               rank: i + 1,
               selected: routes[i].routeId == summary.routeId,
               onTap: () => onSelect(routes[i].routeId),
@@ -573,26 +578,27 @@ class _ComparisonBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: NwColors.accent,
-        borderRadius: BorderRadius.circular(16),
+        color: NwColors.safestSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: NwColors.safest.withValues(alpha: 0.45)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.shield_outlined, size: 17, color: NwColors.ink),
+          const Icon(Icons.shield_outlined, size: 17, color: NwColors.safest),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               extraMin > 0
                   ? 'Safest adds $extraMin min and ${delta >= 0 ? '+' : ''}$delta '
-                      'safety points over the fastest option.'
+                      'night activity points over the fastest option.'
                   : 'Safest matches the fastest time with ${delta >= 0 ? '+' : ''}$delta '
-                      'safety points.',
+                      'night activity points.',
               style: const TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 11.5,
                 height: 1.4,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: NwColors.ink,
               ),
             ),
@@ -699,6 +705,56 @@ class _DataLine extends StatelessWidget {
         Text(label, style: NwText.eyebrow),
         const SizedBox(height: 3),
         Text(value, style: NwText.bodyMuted.copyWith(fontSize: 12.5)),
+      ],
+    );
+  }
+}
+
+class _RouteColorLegend extends StatelessWidget {
+  const _RouteColorLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: const [
+        _LegendDot(color: NwColors.safest, label: 'Safest'),
+        _LegendDot(color: NwColors.fastest, label: 'Fastest'),
+        _LegendDot(color: NwColors.routeAlt, label: 'Alternative'),
+      ],
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 4,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(99),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: NwColors.textMuted,
+          ),
+        ),
       ],
     );
   }

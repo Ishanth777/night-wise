@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "NightWise Quiet Map",
+  "name": "NightWise Quiet Night Map",
   "sources": {
     "osm": {
       "type": "raster",
@@ -14,7 +14,7 @@
     {
       "id": "background",
       "type": "background",
-      "paint": { "background-color": "#ECECE6" }
+      "paint": { "background-color": "#0B0D0A" }
     },
     {
       "id": "osm",
@@ -22,10 +22,10 @@
       "source": "osm",
       "paint": {
         "raster-saturation": -1,
-        "raster-contrast": -0.06,
-        "raster-brightness-min": 0.24,
-        "raster-brightness-max": 0.9,
-        "raster-opacity": 0.94
+        "raster-contrast": 0.1,
+        "raster-brightness-min": 0.04,
+        "raster-brightness-max": 0.36,
+        "raster-opacity": 0.92
       }
     }
   ]

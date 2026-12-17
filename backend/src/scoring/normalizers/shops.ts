@@ -42,7 +42,7 @@ export function normalizeShops(
       openNow += 1;
     } else if (item.open === null) {
       openVal = openPrior(item.category, ctx.hour);
-      hoursConf = (CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.5) * 0.6;
+      hoursConf = (CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.6) * 0.8;
     } else {
       openVal = 0; // provably closed at this time
       hoursConf = CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.6;

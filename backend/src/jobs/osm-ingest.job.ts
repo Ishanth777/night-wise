@@ -27,6 +27,7 @@ export interface IngestResult {
   segments: number;
   shops: number;
   emergency: number;
+  cameras: number;
   poiHoursKnown: number;
 }
 
@@ -63,7 +64,8 @@ export async function ingestOsmExtract(): Promise<IngestResult> {
   await osmium(['export', '-f', 'geojsonseq', '--overwrite', '/data/_filtered_roads.osm.pbf',
     '-o', '/data/_roads.geojsonseq', '--add-unique-id=type_id']);
   await osmium(['tags-filter', '--overwrite', `/data/${path.basename(PBF_PATH)}`,
-    'n/shop', 'n/amenity', 'n/office', 'w/shop', 'w/amenity', '-o', '/data/_filtered_pois.osm.pbf']);
+    'n/shop', 'n/amenity', 'n/office', 'w/shop', 'w/amenity',
+    'n/surveillance=public', 'w/surveillance=public', '-o', '/data/_filtered_pois.osm.pbf']);
   await osmium(['export', '-f', 'geojsonseq', '--overwrite', '/data/_filtered_pois.osm.pbf',
     '-o', '/data/_pois.geojsonseq', '--add-unique-id=type_id']);
 
@@ -86,7 +88,7 @@ function osmium(args: string[]): void {
 async function importAll(): Promise<IngestResult> {
   const pool = getPool();
   const client = await pool.connect();
-  const stats: IngestResult = { roads: 0, segments: 0, shops: 0, emergency: 0, poiHoursKnown: 0 };
+  const stats: IngestResult = { roads: 0, segments: 0, shops: 0, emergency: 0, cameras: 0, poiHoursKnown: 0 };
   try {
     await client.query('BEGIN');
     await client.query('TRUNCATE road_segments, roads');
@@ -98,6 +100,7 @@ async function importAll(): Promise<IngestResult> {
     const p = await importPois(client);
     stats.shops = p.shops;
     stats.emergency = p.emergency;
+    stats.cameras = p.cameras;
     stats.poiHoursKnown = p.hoursKnown;
     await client.query('COMMIT');
   } catch (err) {
@@ -207,14 +210,26 @@ type PoolClient = import("pg").PoolClient;
 // -------------------------------------------------------------- POIs
 
 async function importPois(client: PoolClient): Promise<{
-  shops: number; emergency: number; hoursKnown: number;
+  shops: number; emergency: number; hoursKnown: number; cameras: number;
 }> {
-  const stats = { shops: 0, emergency: 0, hoursKnown: 0 };
+  const stats = { shops: 0, emergency: 0, hoursKnown: 0, cameras: 0 };
   await eachNdjsonFeature('data/_pois.geojsonseq', async (f) => {
     const p = f.properties ?? {};
     const tags = p; // osmium export: tags land as flat properties
     const pt = centroid(f);
     if (!pt) return;
+
+    // Only count cameras explicitly mapped as publicly visible in OSM.
+    if (tags.surveillance === 'public' &&
+        (tags.surveillance_type === 'camera' || tags.man_made === 'surveillance')) {
+      await client.query(
+        `INSERT INTO emergency_locations (type, name, verified, source, geom)
+         VALUES ('cctv', $1, false, 'osm', ST_SetSRID(ST_MakePoint($2, $3), 4326))`,
+        [tags.name ?? null, pt[1], pt[0]],
+      );
+      stats.cameras += 1;
+      return;
+    }
 
     // emergency stations (plan §6.5)
     if (tags.amenity === 'police' || tags.amenity === 'hospital') {
@@ -267,7 +282,7 @@ async function eachNdjsonFeature(
   const rl = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
   for await (const line of rl) {
     // osmium geojsonseq prepends an RS (0x1e) byte per record — strip before parse
-    const json = line.replace(/^\u001e/, '');
+    const json = line.startsWith('\u001e') ? line.slice(1) : line;
     if (!json) continue;
     let f: OsmFeature | null = null;
     try { f = JSON.parse(json); } catch { continue; }
@@ -310,13 +325,13 @@ async function stampDataSources(r: IngestResult): Promise<void> {
   await pool.query(
     `INSERT INTO data_sources (key, name, trust_rank, update_freq, last_synced_at, last_status, meta)
      VALUES ('osm_pbf', 'OpenStreetMap Bengaluru extract (Geofabrik southern-zone → bbox)', 2, 'monthly', now(), 'ok', $1),
-            ('osm_poi', 'OSM POIs (shops/amenities/offices, Bengaluru extract)', 2, 'monthly', now(), 'ok', $2)
+            ('osm_poi', 'OSM POIs (shops/amenities/offices/public cameras, Bengaluru extract)', 2, 'monthly', now(), 'ok', $2)
      ON CONFLICT (key) DO UPDATE
        SET last_synced_at = now(), last_status='ok', update_freq='weekly',
            meta = EXCLUDED.meta`,
     [
       JSON.stringify({ roads: r.roads, segments: r.segments }),
-      JSON.stringify({ pois: r.shops, hoursKnown: r.poiHoursKnown, emergency: r.emergency }),
+      JSON.stringify({ pois: r.shops, hoursKnown: r.poiHoursKnown, emergency: r.emergency, cameras: r.cameras }),
     ],
   );
   await pool.query(

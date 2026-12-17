@@ -28,7 +28,9 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
   @override
   void initState() {
     super.initState();
-    _point = widget.point ?? ref.read(originProvider) ?? ref.read(destinationProvider)?.point;
+    _point = widget.point ??
+        ref.read(originProvider) ??
+        ref.read(destinationProvider)?.point;
   }
 
   @override
@@ -46,7 +48,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       if (position != null) _point = position;
     });
     if (position == null) {
-      _snack('Location unavailable. You can still report from the selected route point.');
+      _snack(
+          'Location unavailable. You can still report from the selected route point.');
     }
   }
 
@@ -65,40 +68,12 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             note: _note.text,
           );
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Report submitted'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                receipt.duplicatesNearby > 0
-                    ? '${receipt.duplicatesNearby} similar report(s) were filed nearby in the last 24 hours.'
-                    : 'Thank you — your report helps other people choose safer streets.',
-                style: const TextStyle(height: 1.45),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                receipt.moderationNotice,
-                style: NwText.small.copyWith(height: 1.45),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-      );
-      if (mounted) context.pop();
+      context.go('/report-submitted', extra: receipt);
     } catch (error) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _snack(error is AppFailure ? error.message : 'Could not submit the report.');
+      _snack(
+          error is AppFailure ? error.message : 'Could not submit the report.');
       return;
     }
     if (mounted) setState(() => _busy = false);
@@ -124,14 +99,17 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             child: Column(
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 14, wide ? 0 : 16, 0),
+                  padding:
+                      EdgeInsets.fromLTRB(wide ? 0 : 16, 14, wide ? 0 : 16, 0),
                   child: Row(
                     children: [
                       NwIconButton(
                         icon: Icons.arrow_back_rounded,
                         tooltip: 'Back',
                         size: 44,
-                        onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+                        onPressed: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/home'),
                       ),
                       const Spacer(),
                       const NwWordmark(size: 15),
@@ -142,7 +120,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 ),
                 Expanded(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 22, wide ? 0 : 16, 32),
+                    padding: EdgeInsets.fromLTRB(
+                        wide ? 0 : 16, 22, wide ? 0 : 16, 32),
                     children: [
                       Text('COMMUNITY', style: NwText.eyebrow),
                       const SizedBox(height: 6),
@@ -162,7 +141,9 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                               width: 36,
                               height: 36,
                               decoration: BoxDecoration(
-                                color: point == null ? NwColors.canvas : NwColors.accentSoft,
+                                color: point == null
+                                    ? NwColors.canvas
+                                    : NwColors.accentSoft,
                                 borderRadius: BorderRadius.circular(11),
                               ),
                               child: Icon(
@@ -179,8 +160,11 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    point == null ? 'No location selected' : 'Report location',
-                                    style: NwText.label.copyWith(fontSize: 12.5),
+                                    point == null
+                                        ? 'No location selected'
+                                        : 'Report location',
+                                    style:
+                                        NwText.label.copyWith(fontSize: 12.5),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
@@ -199,7 +183,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                                   ? const SizedBox(
                                       width: 15,
                                       height: 15,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
                                     )
                                   : const Text('Use GPS'),
                             ),
@@ -214,7 +199,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                           final columns = constraints.maxWidth > 520 ? 3 : 2;
                           final spacing = 8.0;
                           final itemWidth =
-                              (constraints.maxWidth - spacing * (columns - 1)) / columns;
+                              (constraints.maxWidth - spacing * (columns - 1)) /
+                                  columns;
                           return Wrap(
                             spacing: spacing,
                             runSpacing: spacing,
@@ -250,10 +236,13 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 160),
                                   height: 10,
-                                  margin: EdgeInsets.only(right: i == 5 ? 0 : 5),
+                                  margin:
+                                      EdgeInsets.only(right: i == 5 ? 0 : 5),
                                   decoration: BoxDecoration(
                                     color: i <= _severity
-                                        ? (i >= 4 ? NwColors.danger : NwColors.ink)
+                                        ? (i >= 4
+                                            ? NwColors.danger
+                                            : NwColors.ink)
                                         : NwColors.line,
                                     borderRadius: BorderRadius.circular(99),
                                   ),
@@ -266,8 +255,10 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('minor concern', style: NwText.small.copyWith(fontSize: 10.5)),
-                          Text('immediate risk', style: NwText.small.copyWith(fontSize: 10.5)),
+                          Text('minor concern',
+                              style: NwText.small.copyWith(fontSize: 10.5)),
+                          Text('immediate risk',
+                              style: NwText.small.copyWith(fontSize: 10.5)),
                         ],
                       ),
                       const SizedBox(height: 22),
@@ -278,13 +269,15 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                         maxLength: 500,
                         decoration: const InputDecoration(
                           labelText: 'Details (optional)',
-                          hintText: 'e.g. “Streetlight out on the east side, very dark after 9pm”',
+                          hintText:
+                              'e.g. “Streetlight out on the east side, very dark after 9pm”',
                           alignLabelWithHint: true,
                         ),
                       ),
                       const SizedBox(height: 6),
                       const NwDataNote(
-                        text: 'Anonymous and moderated. Only a hashed device fingerprint is '
+                        text:
+                            'Anonymous and moderated. Only a hashed device fingerprint is '
                             'stored. Do not include names or personal details.',
                         icon: Icons.shield_outlined,
                       ),

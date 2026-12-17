@@ -14,7 +14,8 @@ NightWise follows a three-tier client–API–spatial-data architecture:
 4. **Segmentization & Corridor Queries (`ranking.service.ts`, `geodata.service.ts`):** Splits each candidate into ≤ 250 m segments and runs batched PostGIS `ST_DWithin` queries for streetlights, shops, community reports (within 100 m), emergency locations, and road classes.
 5. **Pure Scoring Engine (`scoring/engine.ts`, `scoring/aggregate.ts`):**
    - Evaluates 5 equal-weight indicators (`shops`, `lights`, `emergency`, `activity`, `community`; `20%` each).
-   - During daytime (6:00 AM – 6:00 PM IST, `!darkHours`), street lighting is excluded and its weight is distributed equally among the remaining active indicators (`25%` each), with `darkPenalty = 0`.
+   - Daylight is determined from solar elevation at the route origin; lighting is relevant only below `-3°`. During daytime, street lighting is excluded and its weight is distributed equally among the remaining five active indicators (`20%` each), with `darkPenalty = 0`.
+   - A missing lighting observation is unknown, not darkness. It adds no dark-stretch penalty and is surfaced as unverified lighting; measured zero coverage remains a poor observation.
    - Any missing/`limited_data` indicator has its weight distributed equally among available indicators and emits a `weights_redistributed:<keys>` warning.
-   - Aggregates segment scores using length-weighted mean, 85th-percentile worst-tail risk penalty (`gamma`), dark-stretch penalty (night only), and endpoint penalty.
+   - Aggregates segment scores using length-weighted mean, 85th-percentile worst-tail risk penalty (`gamma`), measured dark-stretch penalty (night only), and an endpoint penalty only when the endpoint segment is in the lowest quartile and at least 5 points below the route base.
 6. **Pruning & Labeling:** Deduplicates near-identical geometries, applies mode-specific detour budgets, and assigns `safest`, `fastest`, `balanced`, and `alternative` labels.

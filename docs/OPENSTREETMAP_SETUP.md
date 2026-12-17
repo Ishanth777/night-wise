@@ -27,15 +27,22 @@ If port 3000 is occupied, set `PORT=3001` in `backend/.env`. Copy
 
 ```json
 {
-  "NIGHTWISE_API_URL": "http://localhost:3001/api"
+  "NIGHTWISE_API_URL": "http://192.168.1.3:3030/api"
 }
 ```
+
+For a physical Android/iOS phone, replace `192.168.1.3` with the computer's
+current Wi-Fi/LAN IPv4 address. `localhost` points to the phone itself. The
+backend must be running on port `3030` and reachable from the phone on the same
+network. Android emulators use `10.0.2.2` instead of a LAN address.
 
 From `app`, run:
 
 ```powershell
 flutter pub get
 flutter run -d chrome --dart-define-from-file=local-config.json
+# For a connected Android phone, use its device id instead of chrome:
+flutter run -d <device-id> --dart-define-from-file=local-config.json
 ```
 
 The local configuration needs only the API address. Restart Flutter after
@@ -50,7 +57,7 @@ changing compile-time defines. Android emulators use `10.0.2.2` instead of
 | Walking/driving routes | Self-hosted Valhalla using OSM road data | Coverage follows the local extract |
 | Destination search | Configured Photon, falling back to Nominatim | Results depend on provider availability |
 | Businesses and hours | OSM shops and `opening_hours` in PostgreSQL | Sparse hours; no live open-status guarantee |
-| Street lighting | Licensed civic inventory when imported, otherwise OSM `lit` tags and labelled estimates | No invented lamp locations |
+| Street lighting | Supplied BBMP pole inventory and its coverage grid, with OSM `lit` fallback outside the grid | Inventory coverage is limited to supplied cells; no inferred lamp locations |
 | Emergency access | Mapped police, hospitals and clinics in PostgreSQL | Location proximity does not establish response time or staffing |
 | Community reports | Published NightWise reports | User reports require moderation |
 
@@ -63,14 +70,19 @@ or Redis is unavailable. Use a self-hosted or suitable hosted geocoder for
 larger traffic; the backend provider URLs can be changed without rebuilding
 the app. Do not submit private information in search text.
 
-Unknown business hours remain unknown. Missing lighting or facility data
-reduces confidence. New civic/provider datasets must permit the intended map
-and scoring use and retain their provenance; none are claimed to be installed
-until actually imported. OSM attribution must remain visible.
+Unknown business hours remain unknown. Lighting samples outside the supplied
+BBMP coverage grid remain unknown unless an OSM `lit` tag is available. The
+inventory source, provenance, and import timestamp are retained. Install the
+schema with the normal migration command, then run `npm run ingest:streetlights`
+from `backend` to upsert `backend/data/Bengaluru_streetlights_clean.csv.gz` and
+`backend/data/Streetlight coverage cells.csv`. The import is repeatable and
+records its row count in `data_sources`. OSM attribution must remain visible.
 
-The current base weights remain open businesses **40%**, lighting **30%**,
-emergency access **15%**, and other signals **15%**. Confidence adjustments and
-route aggregation still affect the final result.
+The current scoring configuration gives each of six active indicators
+(businesses, lighting, emergency access, activity, community reports, and
+cameras) a weight of **1/6**; missing indicators are confidence-adjusted by the
+engine. Daytime scoring excludes lighting. See Table 5.2 and Appendix A in
+`IMPLEMENTATION_PLAN.md` for the authoritative values.
 
 Google Places content must not be used with this non-Google map under the
 [standard Places service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms).

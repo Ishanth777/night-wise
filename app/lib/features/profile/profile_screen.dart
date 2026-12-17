@@ -57,6 +57,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             routes: profile.savedRoutes,
             onOpen: _busy ? null : _openSavedRoute,
             onDelete: _busy ? null : _deleteSavedRoute,
+            onViewAll: () => context.push('/saved'),
           );
 
     final footer = Column(
@@ -512,7 +513,7 @@ class _IdentityCard extends StatelessWidget {
                     fontFamily: 'SpaceGrotesk',
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: NwColors.ink,
+                    color: NwColors.onDark,
                   ),
                 ),
               ),
@@ -696,11 +697,13 @@ class _SavedRoutesCard extends StatelessWidget {
     required this.routes,
     required this.onOpen,
     required this.onDelete,
+    required this.onViewAll,
   });
 
   final List<SavedRoute> routes;
   final ValueChanged<SavedRoute>? onOpen;
   final ValueChanged<SavedRoute>? onDelete;
+  final VoidCallback onViewAll;
 
   @override
   Widget build(BuildContext context) {
@@ -712,7 +715,7 @@ class _SavedRoutesCard extends StatelessWidget {
           Row(
             children: [
               const Expanded(child: Text('Saved routes', style: NwText.h3)),
-              Text('MAX 2', style: NwText.eyebrow.copyWith(fontSize: 9)),
+              TextButton(onPressed: onViewAll, child: const Text('View all')),
             ],
           ),
           const SizedBox(height: 10),
@@ -910,17 +913,20 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
-                    child: Text('Safety vs time', style: NwText.label)),
-                Text(
-                  _slider >= 0.66
-                      ? 'Safety'
-                      : _slider <= 0.34
-                          ? 'Speed'
-                          : 'Balanced',
-                  style: NwText.small,
+                const Text('Safety vs time', style: NwText.label),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    _slider >= 0.66
+                        ? 'Safety'
+                        : _slider <= 0.34
+                            ? 'Speed'
+                            : 'Balanced',
+                    style: NwText.small,
+                  ),
                 ),
               ],
             ),

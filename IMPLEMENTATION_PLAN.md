@@ -621,7 +621,7 @@ dark_max = max over segments of (1 − coverage_ratio) · (segment_len / 300)
 RouteSafetyScore = clamp(base − risk_penalty − 12 · dark_max − endpoint_penalty, 0, 100)
 ```
 
-- `endpoint_penalty`: +5 if origin or destination sits in lowest-quartile segment (access risk often lives at the *last 200 m*, not the middle).
+- `endpoint_penalty`: +5 only if origin or destination sits in a lowest-quartile segment and that segment is at least 5 points below the route base.
 - Worked example (§9.5) demonstrates how this suppresses "fastest" through a dark shortcut.
 
 ## 9.4 Community trust arithmetic (anti-abuse)
@@ -652,13 +652,14 @@ The system labels A as *Fastest (⚠ dark 350 m stretch, low lighting data confi
 
 | Parameter | Walking mode | Vehicle mode |
 |---|---|---|
-| Lights weight | 0.35 | 0.22 |
-| Shops weight | 0.30 | 0.18 |
-| Activity weight | 0.20 | 0.25 |
-| Community weight | 0.10 | 0.15 |
-| Emergency proximity | 0.05 | 0.10 |
+| Lights weight | 1/6 | 1/6 |
+| Shops weight | 1/6 | 1/6 |
+| Activity weight | 1/6 | 1/6 |
+| Community weight | 1/6 | 1/6 |
+| Emergency proximity | 1/6 | 1/6 |
+| Cameras | 1/6 | 1/6 |
 | Footpath quality factor | applied | **vehicle: footpath N/A** |
-| Isolation penalty γ | 0.55 | 0.30 |
+| Isolation penalty γ | 0.45 | 0.30 |
 | Coverage radius r_l | 18 m | 25 m (headlight+lamppost) |
 | Detour budget | ≤ 8 min & ≤ 1.4× | ≤ 5 min & ≤ 1.25× |
 | Walking-only routing | forbids `footway=foot` exclusion | excludes `highway=footway/service=driveway` from candidates |
@@ -1223,27 +1224,59 @@ Realistic team: **3 engineers** (1 full-stack backend+geo, 1 Flutter, 1 flex/dat
 
 ---
 
-## Appendix A — `config/scoring.ts` (starting authoritative values)
+## Table 5.2 — Current scoring configuration
+
+The values below describe the implementation in `backend/src/config/scoring.ts`.
+Indicator weights remain equal at `1/6`; daytime lighting is excluded and its
+weight is redistributed across the active indicators.
+
+**Appendix A reconciliation:** the supplied Appendix A image shows an earlier
+five-indicator baseline (including walking gamma `0.55` and no camera weight).
+Those values are superseded by the current code and the requested instruction
+to preserve equal `1/6` weights. The listing below is the current configuration;
+the historical screenshot is not copied over the implemented values.
+
+| Setting | Walking | Vehicle |
+|---|---:|---:|
+| Lights, shops, activity, community, emergency, cameras | `1/6` each | `1/6` each |
+| Road quality | `0` | `0` |
+| Worst-tail gamma | `0.45` | `0.30` |
+| Light coverage radius | `18 m` | `25 m` |
+| Shop/report corridor | `40 m` | `50 m` |
+| Max extra time / detour factor | `8 min / 1.4x` | `5 min / 1.25x` |
+| Shop saturation `K` | `3.0` | `2.0` |
+
+Shared settings: report decay `30 days`, report cap `4`, light sample interval
+`10 m`, dark-stretch penalty `12`, endpoint penalty `5` only when the end
+segment is at least `5` points below the route base, worst-tail percentile
+`0.85`, low-data cap `60`, low-data fraction `0.20`. The emergency proximity
+curve is `1.0` through `200 m` for police and decreases linearly to `0` at
+`2,500 m`; hospitals are `1.0` through `300 m` and decrease to `0` at
+`4,000 m`; police contributes `0.7` of that indicator. A camera only counts as
+evidence within `500 m`; otherwise its prior is neutral (`50`) with zero
+confidence. Lighting is considered relevant when the sun is below `-3°`.
+
+## Appendix A — `config/scoring.ts` (current authoritative values)
 
 ```ts
 export const SCORING = {
   modes: {
     walk: {
-      weights:    { lights: 0.35, shops: 0.30, activity: 0.20, community: 0.10, emergency: 0.05 },
-      gamma: 0.55, coverageRadius: 18, corridor: 40,
-      detour: { maxExtraMin: 8, maxFactor: 1.4 },
-      saturation: { shopsK: 3.0 },
+      weights: { lights: 1/6, shops: 1/6, activity: 1/6, community: 1/6, emergency: 1/6, cameras: 1/6, road_quality: 0 },
+      gamma: 0.45, coverageRadius: 18, corridor: 40,
+      detour: { maxExtraMin: 8, maxFactor: 1.4 }, saturation: { shopsK: 3.0 },
     },
     vehicle: {
-      weights:    { lights: 0.22, shops: 0.18, activity: 0.25, community: 0.15, emergency: 0.10,
-                    road_quality: 0.10 },
+      weights: { lights: 1/6, shops: 1/6, activity: 1/6, community: 1/6, emergency: 1/6, cameras: 1/6, road_quality: 0 },
       gamma: 0.30, coverageRadius: 25, corridor: 50,
-      detour: { maxExtraMin: 5, maxFactor: 1.25 },
-      saturation: { shopsK: 3.0 },
+      detour: { maxExtraMin: 5, maxFactor: 1.25 }, saturation: { shopsK: 2.0 },
     },
   },
-  decline: { reportTauDays: 30, reportCapRaw: 8, freshness: { lights: 180, hours: 12, reports: 60 } },
-  aggregate: { darkMaxLengthPenalty: 12, endpointPenalty: 5, p85: 0.85 },
+  decline: { reportTauDays: 30, reportCapRaw: 4, freshness: { lights: 180, hours: 12, reports: 60 } },
+  lights: { sampleStepM: 10 },
+  emergency: { policeNearM: 200, policeFarM: 2500, hospitalNearM: 300, hospitalFarM: 4000, policeWeight: 0.7 },
+  cameras: { maxEvidenceM: 500, neutralPrior: 50 },
+  aggregate: { darkMaxLengthPenalty: 12, endpointPenalty: 5, endpointMargin: 5, worstTailPercentile: 0.85 },
   caps: { lowDataCapScore: 60, lowDataMinFraction: 0.20 },
 };
 ```

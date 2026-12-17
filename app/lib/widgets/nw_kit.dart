@@ -25,17 +25,15 @@ class NwLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: dark ? NwColors.ink : NwColors.panel,
-        borderRadius: BorderRadius.circular(size * 0.32),
-      ),
-      child: Icon(
-        Icons.nightlight_round,
-        size: size * 0.52,
-        color: NwColors.accent,
+      child: Center(
+        child: Icon(
+          Icons.nightlight_round,
+          size: size * 0.68,
+          color: NwColors.accent,
+        ),
       ),
     );
   }
@@ -153,10 +151,10 @@ class NwRailButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: Material(
-          color: selected ? NwColors.ink : NwColors.panel,
-          borderRadius: BorderRadius.circular(20),
+          color: selected ? NwColors.elevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
           child: InkWell(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
             onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -164,9 +162,10 @@ class NwRailButton extends StatelessWidget {
               width: 60,
               padding: EdgeInsets.symmetric(vertical: selected ? 10 : 11),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected ? Colors.transparent : NwColors.line,
+                  color: selected ? NwColors.accent : Colors.transparent,
+                  width: selected ? 1.2 : 1.0,
                 ),
               ),
               child: Column(
@@ -175,7 +174,7 @@ class NwRailButton extends StatelessWidget {
                   Icon(
                     icon,
                     size: 21,
-                    color: selected ? NwColors.accent : NwColors.ink,
+                    color: selected ? NwColors.accent : NwColors.inkMuted,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -186,7 +185,7 @@ class NwRailButton extends StatelessWidget {
                       fontSize: 9.5,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.1,
-                      color: selected ? NwColors.onDark : NwColors.inkMuted,
+                      color: selected ? NwColors.ink : NwColors.inkMuted,
                     ),
                   ),
                 ],
@@ -235,14 +234,18 @@ class NwPill extends StatelessWidget {
             Icon(icon, size: 13, color: color),
             const SizedBox(width: 6),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.1,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.1,
+              ),
             ),
           ),
           if (trailing != null) ...[
@@ -413,7 +416,7 @@ class NwSegmented extends StatelessWidget {
                           option.icon,
                           size: 16,
                           color: value == option.value
-                              ? NwColors.accent
+                              ? NwColors.ink
                               : NwColors.textMuted,
                         ),
                         const SizedBox(width: 7),
@@ -517,9 +520,9 @@ class NwActionButton extends StatelessWidget {
     final fg = dark ? NwColors.onDark : NwColors.ink;
     final button = Material(
       color: onPressed == null ? NwColors.lineStrong : bg,
-      borderRadius: BorderRadius.circular(NwRadii.control),
+      borderRadius: BorderRadius.circular(NwRadii.chip),
       child: InkWell(
-        borderRadius: BorderRadius.circular(NwRadii.control),
+        borderRadius: BorderRadius.circular(NwRadii.chip),
         onTap: busy ? null : onPressed,
         child: Container(
           height: 54,
@@ -533,7 +536,7 @@ class NwActionButton extends StatelessWidget {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: dark ? NwColors.accent : NwColors.ink,
+                    color: dark ? NwColors.onDark : NwColors.ink,
                   ),
                 )
               else ...[
@@ -551,15 +554,15 @@ class NwActionButton extends StatelessWidget {
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: accentIcon && dark
-                          ? NwColors.accent
-                          : (dark ? NwColors.onDark : NwColors.ink),
+                      color: dark ? Colors.transparent : NwColors.ink,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       icon,
                       size: 16,
-                      color: dark ? NwColors.ink : NwColors.onDark,
+                      color: dark
+                          ? NwColors.onDark
+                          : (accentIcon ? NwColors.accent : NwColors.onDark),
                     ),
                   ),
                 ],
@@ -903,7 +906,7 @@ class NwAvatar extends StatelessWidget {
           fontFamily: 'SpaceGrotesk',
           fontWeight: FontWeight.w700,
           fontSize: size * 0.4,
-          color: dark ? NwColors.accent : NwColors.ink,
+          color: dark ? NwColors.accent : NwColors.onDark,
         ),
       ),
     );

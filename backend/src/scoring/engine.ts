@@ -1,10 +1,9 @@
-import { modeConfig } from '../config/scoring.js';
 import {
   activityPrior, communityPrior, emergencyPrior, lightsPrior, roadQualityPrior, shopsPrior,
 } from './priors.js';
 import { aggregateRoute } from './aggregate.js';
 import {
-  normalizeActivity, normalizeEmergency, normalizeLights, normalizeReports, normalizeRoadQuality, normalizeShops,
+  normalizeActivity, normalizeCameras, normalizeEmergency, normalizeLights, normalizeReports, normalizeRoadQuality, normalizeShops,
 } from './normalizers/index.js';
 import type {
   IndicatorKey, IndicatorOutput, RouteScoreOutput, ScoringContext, SegmentInput, SegmentOutput,
@@ -19,17 +18,17 @@ import { clamp01 } from './util.js';
  */
 export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
   segments: SegmentOutput[];
-  lightCoverage: number[];
+  lightCoverage: Array<number | null>;
 } {
   const cfg = SCORING.modes[ctx.mode];
   // Business hours and activity priors are IST wall-clock (plan FR-105).
   const hour = new Date(ctx.at.getTime() + 5.5 * 3600e3).getUTCHours();
   const segments: SegmentOutput[] = [];
-  const lightCoverage: number[] = [];
+  const lightCoverage: Array<number | null> = [];
   let startM = 0;
 
   for (const seg of input) {
-    const keys: IndicatorKey[] = ['lights', 'shops', 'activity', 'community', 'emergency', 'road_quality'];
+    const keys: IndicatorKey[] = ['lights', 'shops', 'activity', 'community', 'emergency', 'road_quality', 'cameras'];
 
     // --- normalize each indicator from raw data ---
     const lightsN = ctx.darkHours
@@ -43,11 +42,14 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       now: ctx.at, tauDays: SCORING.decline.reportTauDays, capRaw: SCORING.decline.reportCapRaw,
     });
     const emergencyN = normalizeEmergency(seg.emergency);
+    const camerasN = normalizeCameras(seg.cameras ?? (seg.emergency ? {
+      nearestM: seg.emergency.nearestCameraM ?? null, provenance: seg.emergency.provenance,
+    } : null));
     const roadQN = normalizeRoadQuality(seg.roadQuality);
 
     const raw = {
       lights: lightsN, shops: shopsN, activity: activityN,
-      community: reportsN, emergency: emergencyN, road_quality: roadQN,
+      community: reportsN, emergency: emergencyN, road_quality: roadQN, cameras: camerasN,
     };
 
     // --- confidence blending toward priors (plan §9.2) ---
@@ -124,8 +126,8 @@ export function scoreSegments(input: SegmentInput[], ctx: ScoringContext): {
       for (const e of weighted) score += (e.w / wSum) * e.s;
     }
 
-    const coverageRatio = (indicators.lights?.details?.coverageRatio as number | undefined) ?? 0;
-    lightCoverage.push(coverageRatio);
+    const coverageRatio = indicators.lights?.details?.coverageRatio as number | undefined;
+    lightCoverage.push(typeof coverageRatio === 'number' ? coverageRatio : null);
 
     const segScore = Math.round(score);
     const configuredKeys = keys.filter((k) => (cfg.weights[k] ?? 0) > 0 && (ctx.darkHours || k !== 'lights') && k in indicators);
@@ -209,6 +211,7 @@ function priorFor(
     case 'community': return communityPrior(mode, roadClass, hour);
     case 'emergency': return emergencyPrior(mode, roadClass);
     case 'road_quality': return roadQualityPrior(mode, roadClass);
+    case 'cameras': return SCORING.cameras.neutralPrior;
   }
 }
 
@@ -245,13 +248,14 @@ function buildSegmentWarnings(
   const shops = indicators.shops;
 
   if (darkHours && lights) {
-    const coverage = Number((lights.details?.coverageRatio as number | undefined) ?? 0);
-    if (coverage <= 0.3 && seg.lengthM >= 150) {
+    const measured = lights.details?.coverageRatio as number | undefined;
+    const coverage = Number(measured ?? 0);
+    if (typeof measured === 'number' && coverage <= 0.3 && seg.lengthM >= 150) {
       const darkLen = Math.round(seg.lengthM * (1 - coverage));
       warnings.push(darkLen >= 150 ? `dark_stretch_${darkLen}m` : 'dark_stretch');
     }
   }
-  if (darkHours && lights && lights.conf < 0.5) warnings.push('unverified_lighting');
+  if (darkHours && (!lights || lights.conf < 0.5)) warnings.push('unverified_lighting');
   if (shops && shops.conf < 0.4) warnings.push('low_shop_data_confidence');
   if ((darkHours ? seg.lights == null : true) && seg.shops == null) warnings.push('low_data_confidence');
   if (score < 35) warnings.push('low_safety_segment');

@@ -14,8 +14,8 @@ import {
  * Values are starting hypotheses to be recalibrated in Phase 7 field audits.
  */
 
-export function lightsPrior(mode: Mode, roadClass: RoadClass, hour: number): number {
-  let base = ROAD_CLASS_LIT_PRIOR[roadClass] ?? ROAD_CLASS_LIT_PRIOR.residential;
+export function lightsPrior(mode: Mode, roadClass: RoadClass, _hour: number): number {
+  const base = ROAD_CLASS_LIT_PRIOR[roadClass] ?? ROAD_CLASS_LIT_PRIOR.residential;
   // Deep-night: depletion only if class is unmaintained; arterial roads stay lit all night.
   if (mode === 'walk') {
     //ندی no adjustment: night-time lit coverage is the same as evening coverage

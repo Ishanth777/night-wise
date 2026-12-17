@@ -18,7 +18,7 @@ reportRoutes.post('/', reportsRateLimit, optionalAuth,
     const out = await createReport(input, user?.sub ?? null, (res.locals as { deviceHash?: string }).deviceHash ?? null);
     res.status(201).json({
       data: out,
-      meta: { moderationNotice: 'Reports are moderated before publishing. Reports are anonymous; we store only a hashed device fingerprint.' },
+      meta: { moderationNotice: 'Report published and factored into nearby safety scores. Reports are anonymous; we store only a hashed device fingerprint.' },
     });
   }));
 

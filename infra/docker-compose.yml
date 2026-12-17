@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: nightwise
       POSTGRES_PASSWORD: nightwise
       POSTGRES_DB: nightwise
-    ports: ["5432:5432"]
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
     volumes:
       - nightwise_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -64,6 +64,7 @@ services:
       MAP_PROVIDER: ${MAP_PROVIDER:-osm}
       PLACES_ENABLED: ${PLACES_ENABLED:-false}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       SERVICE_BBOX_W: ${SERVICE_BBOX_W:-77.30}
       SERVICE_BBOX_E: ${SERVICE_BBOX_E:-77.90}

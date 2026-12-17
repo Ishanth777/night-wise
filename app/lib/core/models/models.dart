@@ -125,6 +125,7 @@ class IndicatorScore {
         'activity' => 'Footfall',
         'community' => 'Community reports',
         'emergency' => 'Emergency access',
+        'cameras' => 'Publicly mapped cameras',
         'road_quality' => 'Road quality',
         _ => key,
       };

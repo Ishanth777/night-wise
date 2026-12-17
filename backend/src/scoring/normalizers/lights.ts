@@ -11,7 +11,7 @@ const CONF_BY_PROV: Record<Provenance, number> = {
 
 export function normalizeLights(
   obs: LightObservation | null,
-  opts: { verified: boolean },
+  _opts: { verified: boolean },
 ): Normalized {
   if (!obs || obs.sampledPoints === 0) {
     return {
@@ -33,7 +33,7 @@ export function normalizeLights(
     conf = Math.min(conf, 0.55);
   }
 
-  const status = value >= 70 ? 'good' : value >= 40 ? 'moderate' : value > 0 ? 'poor' : 'unknown';
+  const status = value >= 70 ? 'good' : value >= 40 ? 'moderate' : 'poor';
   return {
     value,
     conf,

@@ -28,7 +28,8 @@ export type IndicatorKey =
   | 'activity'
   | 'community'
   | 'emergency'
-  | 'road_quality';
+  | 'road_quality'
+  | 'cameras';
 
 export type RoadClass =
   | 'trunk'
@@ -51,6 +52,8 @@ export const SCORING: {
   aggregate: {
     darkMaxLengthPenalty: number;
     endpointPenalty: number;
+    /** endpoint penalty only fires if the end segment is this many points below route base */
+    endpointMargin: number;
     /** "85th percentile worst" — value below which 85% of segment risk mass lies */
     worstTailPercentile: number;
     /** a single segment longer than this fraction of the route triggers the low-data cap */
@@ -62,6 +65,14 @@ export const SCORING: {
     /** walk along the segment and sample every N meters */
     sampleStepM: number;
   };
+  emergency: {
+    policeNearM: number;
+    policeFarM: number;
+    hospitalNearM: number;
+    hospitalFarM: number;
+    policeWeight: number;
+  };
+  cameras: { maxEvidenceM: number; neutralPrior: number };
   shops: {
     corridor: number;
     /** category frontage weights (plan §9.1) */
@@ -76,8 +87,8 @@ export const SCORING: {
 } = {
   modes: {
     walk: {
-      // Equal weightage across the 5 active safety indicators; missing indicators are redistributed in engine.ts.
-      weights: { shops: 1 / 5, lights: 1 / 5, emergency: 1 / 5, activity: 1 / 5, community: 1 / 5, road_quality: 0 },
+      // Equal weight across six active safety indicators; missing indicators are redistributed in engine.ts.
+      weights: { shops: 1 / 6, lights: 1 / 6, emergency: 1 / 6, activity: 1 / 6, community: 1 / 6, road_quality: 0, cameras: 1 / 6 },
       gamma: 0.45, // reconciled from plan §9.5 worked example & Appendix B golden test
       coverageRadius: 18,
       corridor: 40,
@@ -85,12 +96,12 @@ export const SCORING: {
       saturation: { shopsK: 3.0 },
     },
     vehicle: {
-      weights: { shops: 1 / 5, lights: 1 / 5, emergency: 1 / 5, activity: 1 / 5, community: 1 / 5, road_quality: 0 },
+      weights: { shops: 1 / 6, lights: 1 / 6, emergency: 1 / 6, activity: 1 / 6, community: 1 / 6, road_quality: 0, cameras: 1 / 6 },
       gamma: 0.30,
       coverageRadius: 25,
       corridor: 50,
       detour: { maxExtraMin: 5, maxFactor: 1.25 },
-      saturation: { shopsK: 3.0 },
+      saturation: { shopsK: 2.0 },
     },
   },
   decline: {
@@ -101,6 +112,7 @@ export const SCORING: {
   aggregate: {
     darkMaxLengthPenalty: 12,
     endpointPenalty: 5,
+    endpointMargin: 5,
     worstTailPercentile: 0.85,
     lowDataCapFraction: 0.20,
     lowDataCapScore: 60,
@@ -112,6 +124,14 @@ export const SCORING: {
   lights: {
     sampleStepM: 10,
   },
+  emergency: {
+    policeNearM: 200,
+    policeFarM: 2500,
+    hospitalNearM: 300,
+    hospitalFarM: 4000,
+    policeWeight: 0.7,
+  },
+  cameras: { maxEvidenceM: 500, neutralPrior: 50 },
   shops: {
     corridor: 40,
     categoryWeights: {
@@ -150,8 +170,8 @@ export const ROAD_CLASS_ACTIVITY_BASE: Record<RoadClass, number> = {
 
 /** Hour-of-day activity multiplier (early-morning dip, evening peak). */
 export const HOUR_ACTIVITY_FACTOR: number[] = [
-  0.15, 0.12, 0.10, 0.08, 0.10, 0.18, 0.35, 0.55, 0.8, 1.0, 1.1, 1.15,
-  1.1, 1.05, 1.1, 1.15, 1.25, 1.35, 1.3, 1.2, 1.0, 0.8, 0.55, 0.3,
+  0.20, 0.14, 0.10, 0.08, 0.12, 0.22, 0.40, 0.60, 0.85, 1.0, 1.1, 1.15,
+  1.1, 1.05, 1.1, 1.15, 1.25, 1.35, 1.3, 1.2, 1.05, 0.90, 0.72, 0.48,
 ];
 
 export function modeConfig(mode: Mode): ModeScoringConfig {
