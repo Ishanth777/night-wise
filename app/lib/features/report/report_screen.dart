@@ -346,6 +346,12 @@ class _KindTile extends StatelessWidget {
         return Icons.directions_walk_rounded;
       case ReportKind.construction:
         return Icons.construction_outlined;
+      case ReportKind.streetlightOut:
+        return Icons.lightbulb_outline;
+      case ReportKind.roadObstruction:
+        return Icons.block_rounded;
+      case ReportKind.publicDisturbance:
+        return Icons.warning_amber_rounded;
       case ReportKind.crowdSafe:
         return Icons.groups_outlined;
       case ReportKind.other:

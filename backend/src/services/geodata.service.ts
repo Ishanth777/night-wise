@@ -139,6 +139,7 @@ async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<Li
         FROM measured_samples GROUP BY i
       ), segment_lights AS (
         SELECT s.i, count(l.id)::int AS light_count,
+          min(l.source_updated_at) AS oldest_updated_at,
           max(EXTRACT(epoch FROM (now() - l.source_updated_at)) / 86400.0)
             FILTER (WHERE l.source_updated_at IS NOT NULL) AS max_age_days
         FROM seg_idx s
@@ -155,7 +156,7 @@ async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<Li
         ) AS lit_tag
         FROM seg_idx s
       )
-      SELECT r.i, r.samples, l.light_count, l.max_age_days, road_lit.lit_tag
+      SELECT r.i, r.samples, l.light_count, l.max_age_days, l.oldest_updated_at, road_lit.lit_tag
       FROM sample_rollup r
       JOIN segment_lights l USING (i)
       JOIN road_lit USING (i)`,
@@ -182,6 +183,7 @@ async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<Li
       maxGapM: maxGapM || null,
       provenance: 'official',
       maxAgeDays: row.max_age_days == null ? null : Number(row.max_age_days),
+      updatedAt: row.oldest_updated_at == null ? null : new Date(String(row.oldest_updated_at)).toISOString(),
     });
     out[i] = official ?? osmLightObservation(row.lit_tag == null ? null : String(row.lit_tag), samples.length);
   }
@@ -209,14 +211,14 @@ function osmLightObservation(tag: string | null, sampleCount: number): LightObse
 // ---------------------------------------------------------------- shops
 
 interface ShopsRows {
-  [i: number]: { items: ShopObservation[]; total: number; hoursKnownCount: number; unknownCount: number; nearestOpenM: number | null };
+  [i: number]: { items: ShopObservation[]; total: number; hoursKnownCount: number; unknownCount: number; nearestOpenM: number | null; updatedAt: string | null };
 }
 
 async function shopsQuery(client: PoolClient, req: CorridorRequest): Promise<ShopsRows> {
   const atIso = req.at.toISOString();
   const res = await client.query(
     `SELECT s.i, sh.id, sh.name, sh.category, sh.hours_known, sh.hours,
-            sh.source, sh.verified, sh.trust_rank,
+            sh.source, sh.verified, sh.trust_rank, sh.source_updated_at,
             ST_Distance(sh.geom::geography, s.g::geography) AS dist_m,
             CASE WHEN sh.hours_known THEN hours_open_at(sh.hours, $2) ELSE NULL END AS open_now
      FROM seg_idx s
@@ -232,7 +234,11 @@ async function shopsQuery(client: PoolClient, req: CorridorRequest): Promise<Sho
   const out: ShopsRows = {};
   for (const row of res.rows as Array<Record<string, unknown>>) {
     const i = Number(row.i);
-    out[i] ??= { items: [], total: 0, hoursKnownCount: 0, unknownCount: 0, nearestOpenM: null };
+    out[i] ??= { items: [], total: 0, hoursKnownCount: 0, unknownCount: 0, nearestOpenM: null, updatedAt: null };
+    if (row.source_updated_at != null) {
+      const timestamp = new Date(String(row.source_updated_at)).toISOString();
+      if (out[i].updatedAt == null || timestamp < out[i].updatedAt!) out[i].updatedAt = timestamp;
+    }
     const openNow = row.open_now;
     const hoursKnown = Boolean(row.hours_known);
     out[i].items.push({
@@ -262,24 +268,30 @@ interface ReportsRows {
   [i: number]: ReportObservation[];
 }
 
-async function reportsQuery(client: PoolClient, _req: CorridorRequest): Promise<ReportsRows> {
+async function reportsQuery(client: PoolClient, req: CorridorRequest): Promise<ReportsRows> {
   const res = await client.query(
-    `SELECT s.i, r.severity, r.trust_score, r.created_at,
+    `SELECT s.i, r.severity, r.trust_score, r.created_at, r.updated_at, r.verification_status, r.conflict_flag,
             ST_SnapToGrid(r.geom, 0.0009)::text AS cell
      FROM seg_idx s
      JOIN safety_reports r ON ST_DWithin(r.geom::geography, s.g::geography, 100)
      WHERE r.status = 'published'
-       AND r.created_at >= now() - interval '90 days'`,
-    [],
+       AND r.kind <> 'crowd_safe'
+       AND (r.expires_score_at IS NULL OR r.expires_score_at > $1::timestamptz)
+       AND r.created_at <= $1::timestamptz
+       AND r.created_at >= $1::timestamptz - interval '90 days'`,
+    [req.at.toISOString()],
   );
   const out: ReportsRows = {};
-  const now = Date.now();
+  const now = req.at.getTime();
   for (const row of res.rows as Array<Record<string, unknown>>) {
     const i = Number(row.i);
     out[i] ??= [];
     out[i].push({
       severity: Number(row.severity ?? 3),
       trust: Number(row.trust_score ?? 0.5),
+      verified: row.verification_status === 'verified',
+      conflicting: row.conflict_flag === true || row.verification_status === 'conflicting',
+      updatedAt: new Date(String(row.updated_at ?? row.created_at)).toISOString(),
       ageHours: (now - Date.parse(String(row.created_at))) / 3600e3,
       cell: String(row.cell).slice(0, 24),
     });

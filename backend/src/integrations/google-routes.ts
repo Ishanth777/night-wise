@@ -3,7 +3,7 @@ import log from '../lib/logger.js';
 import type { ValhallaRouteCandidate } from './valhalla.js';
 
 const ROUTES_API_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 12000;
 
 export interface TrafficDurationOptions {
   mode: 'walk' | 'vehicle';
@@ -57,10 +57,33 @@ async function computeRouteDuration(
   const origin = geometry[0];
   const destination = geometry[geometry.length - 1];
   const intermediates = sampleIntermediates(geometry).map(([lng, lat]) => ({
-    via: true,
+    via: true as const,
     location: { latLng: { latitude: lat, longitude: lng } },
   }));
 
+  const duration = await requestGoogleDuration(
+    origin,
+    destination,
+    travelMode,
+    apiKey,
+    intermediates,
+    departureTime,
+  );
+  if (duration != null || intermediates.length === 0) return duration;
+
+  // Some Valhalla via-points snap onto restricted/one-way edges in Google's graph;
+  // retry origin -> destination directly so live traffic is still applied.
+  return requestGoogleDuration(origin, destination, travelMode, apiKey, [], departureTime);
+}
+
+async function requestGoogleDuration(
+  origin: number[],
+  destination: number[],
+  travelMode: 'DRIVE' | 'TWO_WHEELER',
+  apiKey: string,
+  intermediates: Array<{ via: true; location: { latLng: { latitude: number; longitude: number } } }>,
+  departureTime?: string,
+): Promise<number | null> {
   const body: Record<string, unknown> = {
     origin: { location: { latLng: { latitude: origin[1], longitude: origin[0] } } },
     destination: { location: { latLng: { latitude: destination[1], longitude: destination[0] } } },

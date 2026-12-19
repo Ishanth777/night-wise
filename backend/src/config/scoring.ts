@@ -47,7 +47,7 @@ export const SCORING: {
   decline: {
     reportTauDays: number;
     reportCapRaw: number;
-    freshness: { lights: number; hours: number; reports: number };
+    freshness: { lights: number; hours: number; reports: number; shopsDays: number };
   };
   aggregate: {
     darkMaxLengthPenalty: number;
@@ -107,7 +107,7 @@ export const SCORING: {
   decline: {
     reportTauDays: 30,
     reportCapRaw: 4,
-    freshness: { lights: 180, hours: 12, reports: 60 },
+    freshness: { lights: 180, hours: 12, reports: 60, shopsDays: 90 },
   },
   aggregate: {
     darkMaxLengthPenalty: 12,

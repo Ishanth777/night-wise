@@ -6,6 +6,12 @@ export type ApiMode = z.infer<typeof ModeSchema>;
 export const LatSchema = z.number().min(-90).max(90);
 export const LngSchema = z.number().min(-180).max(180);
 
+export const RoutePrioritiesSchema = z.object({
+  lights: z.number().min(0).max(1), shops: z.number().min(0).max(1),
+  activity: z.number().min(0).max(1), emergency: z.number().min(0).max(1),
+  isolation: z.number().min(0).max(1), duration: z.number().min(0).max(1), distance: z.number().min(0).max(1),
+});
+
 export const RecommendRequestSchema = z.object({
   origin: z.object({ lat: LatSchema, lng: LngSchema }),
   destination: z.object({ lat: LatSchema, lng: LngSchema }),
@@ -19,6 +25,7 @@ export const RecommendRequestSchema = z.object({
   userPrefs: z
     .object({
       safetyVsTime: z.number().min(0).max(1).default(0.8),
+      priorities: RoutePrioritiesSchema.optional(),
     })
     .default({ safetyVsTime: 0.8 }),
 });
@@ -27,7 +34,17 @@ export type RecommendRequest = z.infer<typeof RecommendRequestSchema>;
 
 export const ReportKindSchema = z.enum([
   'harassment', 'poor_lighting', 'unsafe_isolated', 'no_footpath', 'construction', 'crowd_safe', 'other',
+  'streetlight_out', 'road_obstruction', 'public_disturbance',
 ]);
+
+export const FeedbackSchema = z.object({
+  journeyRef: z.string().regex(/^j_[a-fA-F0-9]{32}$/),
+  routeRef: z.string().regex(/^rt_[a-fA-F0-9]{20}$/),
+  segmentRef: z.number().int().positive().optional(),
+  category: z.enum(['lighting','open_places','activity','access','accuracy','usefulness']),
+  value: z.enum(['yes','no','unsure']),
+  comment: z.string().max(500).optional(),
+});
 export const CreateReportSchema = z.object({
   kind: ReportKindSchema,
   severity: z.number().int().min(1).max(5),
@@ -39,6 +56,7 @@ export type CreateReport = z.infer<typeof CreateReportSchema>;
 
 export const ModerateReportSchema = z.object({
   decision: z.enum(['published', 'rejected']),
+  verified: z.boolean().optional(),
   note: z.string().max(500).optional(),
 });
 
@@ -49,6 +67,7 @@ export const VoteReportSchema = z.object({
 export type VoteReport = z.infer<typeof VoteReportSchema>;
 
 export const UserSettingsSchema = z.object({
+  priorities: RoutePrioritiesSchema.nullable().optional(),
   safetyVsTime: z.number().min(0).max(1).optional(),
   defaultMode: ModeSchema.optional(),
   vehicleType: z.enum(['car', 'two_wheeler']).nullable().optional(),

@@ -37,7 +37,8 @@ class OfflineApi extends ApiClient {
   OfflineApi() : super(tokenStore: MemoryStore());
   final pending = Completer<dynamic>();
   @override
-  Future<dynamic> post(String path, {Object? data}) => pending.future;
+  Future<dynamic> post(String path, {Object? data, Duration? receiveTimeout}) =>
+      pending.future;
 }
 
 class FakeProfileRepository extends ProfileRepository {

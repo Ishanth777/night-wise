@@ -29,8 +29,6 @@ class SafetyDetailsScreen extends ConsumerWidget {
       for (final key in _order)
         if (route.indicators[key] != null) route.indicators[key]!,
     ];
-    final sortedSegments = [...route.segments]..sort((a, b) => a.score.compareTo(b.score));
-    final weakest = sortedSegments.take(5).toList();
     final wide = NwBreakpoints.isWide(context);
 
     return Scaffold(
@@ -42,14 +40,17 @@ class SafetyDetailsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 14, wide ? 0 : 16, 0),
+                  padding:
+                      EdgeInsets.fromLTRB(wide ? 0 : 16, 14, wide ? 0 : 16, 0),
                   child: Row(
                     children: [
                       NwIconButton(
                         icon: Icons.arrow_back_rounded,
                         tooltip: 'Back to routes',
                         size: 44,
-                        onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+                        onPressed: () => context.canPop()
+                            ? context.pop()
+                            : context.go('/home'),
                       ),
                       const Spacer(),
                       const NwWordmark(size: 15),
@@ -60,7 +61,8 @@ class SafetyDetailsScreen extends ConsumerWidget {
                 ),
                 Expanded(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(wide ? 0 : 16, 18, wide ? 0 : 16, 32),
+                    padding: EdgeInsets.fromLTRB(
+                        wide ? 0 : 16, 18, wide ? 0 : 16, 32),
                     children: [
                       Text('NIGHT ACTIVITY SCORE', style: NwText.eyebrow),
                       const SizedBox(height: 6),
@@ -74,6 +76,31 @@ class SafetyDetailsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 18),
                       _ScoreHero(route: route),
+                      if (route.explanation.isNotEmpty)
+                        NwCard(
+                          child: ExpansionTile(
+                            title: const Text('How this route was ranked'),
+                            children: [
+                              for (final entry in const {
+                                'baseScore': 'Length-weighted score',
+                                'riskPenalty': 'Low-score stretch penalty',
+                                'darkPenalty': 'Verified lighting penalty',
+                                'endpointPenalty': 'Endpoint penalty',
+                              }.entries)
+                                if (route.explanation[entry.key] is num)
+                                  ListTile(
+                                    dense: true,
+                                    title: Text(entry.value),
+                                    trailing: Text(
+                                        '${route.explanation[entry.key]} pts'),
+                                  ),
+                              if (route.explanation['cappedByLowData'] == true)
+                                const ListTile(
+                                    title: Text(
+                                        'Score capped due to limited evidence.')),
+                            ],
+                          ),
+                        ),
                       const SizedBox(height: 18),
                       const NwSectionHeading(
                         eyebrow: 'INDICATORS',
@@ -101,21 +128,14 @@ class SafetyDetailsScreen extends ConsumerWidget {
                                   i.status == 'unknown')
                               .map((i) => i.label)
                               .toList();
-                          final daytimeIgnored = indicators.any(
-                              (i) => i.status == 'daytime_not_applicable');
-                          final activeCount = indicators
-                              .where((i) =>
-                                  i.status != 'limited_data' &&
-                                  i.status != 'unknown' &&
-                                  i.status != 'daytime_not_applicable')
-                              .length
-                              .clamp(1, indicators.length);
+                          final daytimeIgnored = indicators
+                              .any((i) => i.status == 'daytime_not_applicable');
                           final parts = <String>[
                             if (daytimeIgnored)
                               'Street lighting is not used during daytime (6 AM–6 PM).',
                             if (missingNames.isNotEmpty)
                               'Data was missing for ${missingNames.join(', ')}.',
-                            'Weightage was distributed equally among the remaining $activeCount indicator${activeCount == 1 ? '' : 's'}.',
+                            'Configured weights are renormalized across available indicators.',
                           ];
                           return Container(
                             padding: const EdgeInsets.all(12),
@@ -134,7 +154,7 @@ class SafetyDetailsScreen extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Equal weightage is used across all indicators. ${parts.join(' ')}',
+                                    parts.join(' '),
                                     style: const TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 12,
@@ -189,68 +209,36 @@ class SafetyDetailsScreen extends ConsumerWidget {
                             ),
                           ),
                       ],
-                      if (route.segments.isNotEmpty) ...[
-                        const SizedBox(height: 22),
-                        const NwSectionHeading(
-                          eyebrow: 'ALONG THE ROUTE',
-                          title: 'Safety by stretch',
-                        ),
-                        const SizedBox(height: 12),
-                        _RouteStrip(route: route),
-                        const SizedBox(height: 20),
-                        if (weakest.isNotEmpty) ...[
-                          const Text('Weakest stretches', style: NwText.label),
-                          const SizedBox(height: 8),
-                          for (final segment in weakest)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: NwColors.panel,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: NwColors.line),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ScoreBadge(score: segment.score, size: 44),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${_metres(segment.startM)} – ${_metres(segment.endM)} '
-                                          'along route',
-                                          style: NwText.label.copyWith(fontSize: 12),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          segment.warnings.isNotEmpty
-                                              ? humanizeWarning(segment.warnings.first)
-                                              : _reason(segment),
-                                          style: NwText.small.copyWith(fontSize: 11),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ],
-                      const SizedBox(height: 22),
                       const NwSectionHeading(
                         eyebrow: 'PROVENANCE',
-                        title: 'Where the data comes from',
+                        title: 'Data reliability',
                       ),
                       const SizedBox(height: 10),
+                      for (final i in indicators)
+                        ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            title: Text(i.label),
+                            subtitle: Text(
+                                '${i.details['evidenceStatus'] ?? i.status} · ${(i.avgConfidence * 100).round()}% confidence'),
+                            children: [
+                              Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(
+                                      'Source  ${i.details['source'] ?? i.basis}\n'
+                                      'Updated  ${i.details['updatedAt'] ?? 'Unknown'}\n'
+                                      'Coverage  ${(((i.details['coverage'] as num?)?.toDouble() ?? 0) * 100).round()}%\n'
+                                      'Score contribution  ${i.details['contribution'] ?? 'Unknown'}\n'
+                                      'Confidence contribution  ${i.details['confidenceContribution'] ?? 'Unknown'}'
+                                      "${i.details['missingReason'] == null ? '' : '\n${i.details['missingReason']}'}",
+                                      style: NwText.bodyMuted))
+                            ]),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
                           NwPill(
-                            label: 'lighting: ${route.streetlightProvenance.replaceAll('_', ' ')}',
+                            label:
+                                'lighting: ${route.streetlightProvenance.replaceAll('_', ' ')}',
                             icon: Icons.lightbulb_outline,
                             color: route.hasLimitedLightingData
                                 ? NwColors.textMuted
@@ -261,7 +249,9 @@ class SafetyDetailsScreen extends ConsumerWidget {
                             border: route.hasLimitedLightingData,
                           ),
                           NwPill(
-                            label: route.usesGooglePlaces ? 'hours: Google Maps + known gaps' : 'hours: OSM + known gaps',
+                            label: route.usesGooglePlaces
+                                ? 'hours: Google Maps + known gaps'
+                                : 'hours: OSM + known gaps',
                             icon: Icons.schedule_rounded,
                           ),
                           const NwPill(
@@ -271,15 +261,19 @@ class SafetyDetailsScreen extends ConsumerWidget {
                         ],
                       ),
                       if (route.usesGooglePlaces)
-                        const Padding(padding: EdgeInsets.only(top: 10),
-                          child: Text('Business and facility data from Google Maps', style: TextStyle(fontSize: 12))),
+                        const Padding(
+                            padding: EdgeInsets.only(top: 10),
+                            child: Text(
+                                'Business and facility data from Google Maps',
+                                style: TextStyle(fontSize: 12))),
                       if (route.dataNotes.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(route.dataNotes, style: NwText.small),
                       ],
                       const SizedBox(height: 18),
                       const NwDataNote(
-                        text: 'NightWise activity scores are mapped-data estimates, not '
+                        text:
+                            'NightWise activity scores are mapped-data estimates, not '
                             'guarantees of personal safety. Trust your instincts — if a '
                             'street feels wrong, leave it.',
                         icon: Icons.info_outline_rounded,
@@ -289,7 +283,8 @@ class SafetyDetailsScreen extends ConsumerWidget {
                         onPressed: () {
                           final midpoint = route.coordinates.isEmpty
                               ? null
-                              : route.coordinates[route.coordinates.length ~/ 2];
+                              : route
+                                  .coordinates[route.coordinates.length ~/ 2];
                           context.push(
                             '/report',
                             extra: midpoint == null
@@ -319,19 +314,6 @@ class SafetyDetailsScreen extends ConsumerWidget {
     }
     return seen.toList();
   }
-
-  static String _metres(double value) =>
-      value >= 1000 ? '${(value / 1000).toStringAsFixed(1)} km' : '${value.round()} m';
-
-  static String _reason(SegmentScore segment) {
-    final weak = segment.indicators.entries
-        .where((entry) => entry.value.status != 'no_data')
-        .toList()
-      ..sort((a, b) => a.value.score.compareTo(b.value.score));
-    if (weak.isEmpty) return 'Limited verified data for this stretch.';
-    return 'Lowest signal: ${weak.first.value.label.toLowerCase()} '
-        '(${weak.first.value.score}/100).';
-  }
 }
 
 class _ScoreHero extends StatelessWidget {
@@ -349,14 +331,19 @@ class _ScoreHero extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ScoreBadge(score: summary.safetyScore, size: 84, onDark: true),
+          ScoreBadge(
+              score: summary.safetyScore,
+              size: 84,
+              onDark: true,
+              available: summary.assessmentAvailable),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: NwColors.accent,
                     borderRadius: BorderRadius.circular(7),
@@ -410,70 +397,6 @@ class _ScoreHero extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _RouteStrip extends StatelessWidget {
-  const _RouteStrip({required this.route});
-  final RouteOption route;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: Row(
-            children: [
-              for (final segment in route.segments)
-                Expanded(
-                  flex: (segment.lengthM.round() ~/ 20).clamp(1, 40),
-                  child: Container(
-                    height: 12,
-                    margin: const EdgeInsets.only(right: 1),
-                    color: NwTheme.scoreColor(segment.score),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 7),
-        Row(
-          children: [
-            Text('start', style: NwText.small.copyWith(fontSize: 10)),
-            const Spacer(),
-            for (final entry in const [
-              ('Limited', NwColors.danger),
-              ('Moderate', NwColors.warning),
-              ('Good', NwColors.accentDeep),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: entry.$2,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      entry.$1,
-                      style: NwText.small.copyWith(fontSize: 9.5),
-                    ),
-                  ],
-                ),
-              ),
-            const Spacer(),
-            Text('destination', style: NwText.small.copyWith(fontSize: 10)),
-          ],
-        ),
-      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
+import '../core/utils/geo.dart';
 import '../core/utils/route_classification.dart';
 import 'map_navigation.dart';
 
@@ -274,15 +275,51 @@ class NightMapState extends State<NightMap> {
           lineJoin: 'round',
         ),
       );
-      await controller.addLine(
-        LineOptions(
-          geometry: geometry,
-          lineColor: colorHex,
-          lineWidth: highlighted ? 6.5 : 4,
-          lineOpacity: highlighted ? 1 : 0.85,
-          lineJoin: 'round',
-        ),
-      );
+      if (highlighted && route.segments.isNotEmpty) {
+        var drawnSegment = false;
+        for (final seg in route.segments) {
+          final slice = Geo.slicePolyline(
+            route.coordinates,
+            seg.startM.toDouble(),
+            seg.endM.toDouble(),
+          );
+          if (slice.length < 2) continue;
+          drawnSegment = true;
+          await controller.addLine(
+            LineOptions(
+              geometry:
+                  slice.map((c) => LatLng(c[1], c[0])).toList(growable: false),
+              lineColor: seg.assessmentAvailable
+                  ? Geo.safetyHexColor(seg.score)
+                  : '#666666',
+              lineWidth: 6.5,
+              lineOpacity: 1,
+              lineJoin: 'round',
+            ),
+          );
+        }
+        if (!drawnSegment) {
+          await controller.addLine(
+            LineOptions(
+              geometry: geometry,
+              lineColor: colorHex,
+              lineWidth: 6.5,
+              lineOpacity: 1,
+              lineJoin: 'round',
+            ),
+          );
+        }
+      } else {
+        await controller.addLine(
+          LineOptions(
+            geometry: geometry,
+            lineColor: colorHex,
+            lineWidth: highlighted ? 6.5 : 4,
+            lineOpacity: highlighted ? 1 : 0.85,
+            lineJoin: 'round',
+          ),
+        );
+      }
     }
 
     if (widget.origin != null) {

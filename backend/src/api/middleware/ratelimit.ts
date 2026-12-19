@@ -60,7 +60,7 @@ export async function reportsRateLimit(req: Request, res: Response, next: NextFu
   const ok = await consume(
     'reports',
     user ?? clientKey(req),
-    user ? env.RATE_LIMIT_REPORTS_PER_DAY_USER : 3, 86400, res,
+    user ? env.RATE_LIMIT_REPORTS_PER_DAY_USER : env.RATE_LIMIT_REPORTS_PER_DAY_ANON, 86400, res,
   );
   if (ok) next();
   else res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Report limit reached — reports are rate-limited to protect data quality.' } });

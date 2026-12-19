@@ -154,6 +154,7 @@ class RouteCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     ScoreBadge(
                       score: summary.safetyScore,
+                      available: summary.assessmentAvailable,
                       size: compact ? 52 : 60,
                       onDark: false,
                     ),
@@ -161,7 +162,7 @@ class RouteCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 13),
                 NwProgressBar(
-                  value: summary.safetyScore / 100,
+                  value: summary.assessmentAvailable ? summary.safetyScore / 100 : 0,
                   height: 5,
                   color: indicatorColor,
                   track: NwColors.line,
@@ -171,7 +172,7 @@ class RouteCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Night activity points · not a safety rating',
+                        summary.assessmentAvailable ? 'Night activity points · not a safety rating' : 'Insufficient evidence',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -184,7 +185,8 @@ class RouteCard extends StatelessWidget {
                     ),
                     if (!compact) ...[
                       const SizedBox(width: 8),
-                      ConfidencePill(confidence: summary.confidence, onDark: false),
+                      ConfidencePill(
+                          confidence: summary.confidence, onDark: false),
                     ],
                   ],
                 ),
@@ -200,7 +202,8 @@ class RouteCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (!compact && (limitedLight || route.warnings.isNotEmpty)) ...[
+                if (!compact &&
+                    (limitedLight || route.warnings.isNotEmpty)) ...[
                   const SizedBox(height: 11),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,8 +212,11 @@ class RouteCard extends StatelessWidget {
                         StatusChip(
                           label: 'lighting not field-verified',
                           icon: Icons.nightlight_round,
-                          color: selected ? NwColors.onDarkMuted : NwColors.textMuted,
-                          background: selected ? Colors.transparent : NwColors.canvas,
+                          color: selected
+                              ? NwColors.onDarkMuted
+                              : NwColors.textMuted,
+                          background:
+                              selected ? Colors.transparent : NwColors.canvas,
                         ),
                       if (limitedLight && route.warnings.isNotEmpty)
                         const SizedBox(height: 6),
@@ -269,7 +275,9 @@ class _LabelTag extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(NwRadii.chip),
         border: Border.all(
-          color: kind == _TagKind.other ? NwColors.line : fg.withValues(alpha: 0.45),
+          color: kind == _TagKind.other
+              ? NwColors.line
+              : fg.withValues(alpha: 0.45),
         ),
       ),
       child: Row(

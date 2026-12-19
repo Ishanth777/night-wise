@@ -389,6 +389,7 @@ class NwTheme {
   /// Colour used for score bars and safety indicators. Always paired with a word.
   static Color scoreColor(int score) {
     if (score >= 70) return NwColors.accent;
+    if (score >= 45) return NwColors.ink;
     return NwColors.textMuted;
   }
 

@@ -39,12 +39,16 @@ export interface RouteOptionDto {
     confidence: number;
     safetyGrade: 'good' | 'moderate' | 'poor';
     tradeOff: string;
+    assessmentAvailable?: boolean;
+    preferenceRank?: number;
+    preferenceUtility?: number;
   };
   geometry: { type: 'LineString'; coordinates: number[][] };
   indicators: Record<string, unknown>;
   segments: Array<Record<string, unknown>>;
   warnings: string[];
   dataHealth: { streetlightProvenance: string; notes: string };
+  explanation?: Record<string, unknown>;
 }
 
 export interface RecommendationPayload {
@@ -86,11 +90,28 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
     departureTime: at,
   });
   let usedTrafficDurations = false;
+  const ratios: number[] = [];
   for (let i = 0; i < candidates.length; i++) {
     const trafficS = trafficDurations[i];
     if (trafficS != null && trafficS > 0) {
+      if (candidates[i].durationS > 0) {
+        ratios.push(trafficS / candidates[i].durationS);
+      }
       candidates[i].durationS = trafficS;
       usedTrafficDurations = true;
+    }
+  }
+  // If live traffic succeeded on some candidates but failed on another, scale
+  // the remaining static Valhalla duration by the observed traffic ratio so it
+  // never falsely beats traffic-aware routes as "fastest".
+  if (usedTrafficDurations && ratios.length > 0) {
+    ratios.sort((a, b) => a - b);
+    const medianRatio = ratios[Math.floor(ratios.length / 2)];
+    for (let i = 0; i < candidates.length; i++) {
+      const trafficS = trafficDurations[i];
+      if ((trafficS == null || trafficS <= 0) && candidates[i].durationS > 0) {
+        candidates[i].durationS = Math.round(candidates[i].durationS * medianRatio);
+      }
     }
   }
 
@@ -124,7 +145,8 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
 
   // labelling (plan §11.2)
   const fastestIdx = usable.reduce((best, e, i) => (e.candidate.durationS < usable[best].candidate.durationS ? i : best), 0);
-  const safestIdx = dtos.reduce((best, d, i) => (d.summary.safetyScore > dtos[best].summary.safetyScore ? i : best), 0);
+  const safestIdx = dtos.reduce((best, d, i) => (d.summary.assessmentAvailable &&
+    (!dtos[best].summary.assessmentAvailable || d.summary.safetyScore > dtos[best].summary.safetyScore) ? i : best), 0);
   const slider = req.userPrefs.safetyVsTime;
   const dMin = Math.min(...usable.map((e) => e.candidate.durationS));
   const dMax = Math.max(...usable.map((e) => e.candidate.durationS));
@@ -136,12 +158,36 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
 
   const routes: RouteOptionDto[] = dtos.map((dto, i) => ({
     ...dto,
-    label: (i === safestIdx ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
+    label: (i === safestIdx && dto.summary.assessmentAvailable ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
     summary: {
       ...dto.summary,
       tradeOff: buildTradeOff(dto, dtos[fastestIdx], dtos[safestIdx]),
     },
   }));
+  // Preference utility is separate from the environmental assessment.
+  const priorities = req.userPrefs.priorities;
+  const utilities = routes.map((route) => {
+    if (!priorities) return undefined;
+    const supported = usable[routes.indexOf(route)].scored.segments.filter((s) => s.assessmentAvailable);
+    const supportedM = supported.reduce((n, s) => n + s.lengthM, 0);
+    const values: Record<keyof typeof priorities, number | null> = {
+      lights: indicatorValue(route, 'lights'), shops: indicatorValue(route, 'shops'),
+      activity: indicatorValue(route, 'activity'), emergency: indicatorValue(route, 'emergency'),
+      isolation: supportedM ? 1 - supported.filter((s) => s.score < 45).reduce((n, s) => n + s.lengthM, 0) / supportedM : null,
+      duration: fastestS / Math.max(1, route.summary.durationS),
+      distance: Math.min(...routes.map((r) => r.summary.distanceM)) / Math.max(1, route.summary.distanceM),
+    };
+    const keys = (Object.keys(priorities) as Array<keyof typeof priorities>).filter((k) => values[k] != null);
+    const total = keys.reduce((sum, k) => sum + priorities[k], 0);
+    return total ? keys.reduce((sum, k) => sum + priorities[k] * values[k]!, 0) / total : undefined;
+  });
+  if (priorities) {
+    const order = utilities.flatMap((u, i) => u == null ? [] : [{ u, i }]).sort((a, b) => b.u - a.u);
+    order.forEach(({ u, i }, rank) => {
+      routes[i].summary.preferenceRank = rank + 1;
+      routes[i].summary.preferenceUtility = Number((u * 100).toFixed(1));
+    });
+  }
 
   const payload: RecommendationPayload = {
     requestId: `rw_${createHash('sha256').update(cacheKey).digest('hex').slice(0, 10)}`,
@@ -246,8 +292,13 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
   const keys = Object.keys(o.segments[0]?.indicators ?? {});
   const totalLen = Math.max(1, o.segments.reduce((s, x) => s + x.lengthM, 0));
   for (const k of keys) {
-    const lengthWeighted = o.segments.reduce(
-      (acc, seg) => acc + (seg.indicators[k as keyof typeof seg.indicators]?.score ?? 0) * seg.lengthM, 0) / totalLen;
+    const supported = o.segments.filter((seg) => {
+      const i = seg.indicators[k as keyof typeof seg.indicators];
+      return i && (i.weight ?? 0) > 0;
+    });
+    const supportedLength = supported.reduce((sum, seg) => sum + seg.lengthM, 0);
+    const lengthWeighted = supportedLength ? supported.reduce(
+      (acc, seg) => acc + (seg.indicators[k as keyof typeof seg.indicators]?.score ?? 0) * seg.lengthM, 0) / supportedLength : 0;
     const representative = o.segments.find((seg) => {
       const s = ind(seg, k).status;
       return s !== 'unknown' && s !== 'limited_data';
@@ -260,6 +311,14 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
       basis: base.basis,
       minLengthScore: Math.min(...o.segments.map((seg) => ind(seg, k)?.score ?? 0)),
       avgConfidence: round2(o.segments.reduce((s, seg) => s + (ind(seg, k)?.conf ?? 0), 0) / o.segments.length),
+      coverage: round2(supportedLength / totalLen),
+      evidenceStatus: supportedLength ? base.evidenceStatus : 'missing',
+      source: base.source ?? base.basis,
+      updatedAt: base.updatedAt ?? null,
+      weight: round2(o.segments.reduce((n, s) => n + (ind(s, k)?.weight ?? 0) * s.lengthM, 0) / totalLen),
+      contribution: round2(o.segments.reduce((n, s) => n + (ind(s, k)?.contribution ?? 0) * s.lengthM, 0) / totalLen),
+      confidenceContribution: round2(o.segments.reduce((n, s) => n + (ind(s, k)?.confidenceContribution ?? 0) * s.lengthM, 0) / totalLen),
+      missingReason: supportedLength < totalLen ? 'Evidence is unavailable on some or all stretches.' : null,
     };
   }
 
@@ -274,6 +333,7 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
       safetyScore: o.score,
       confidence: o.confidence,
       safetyGrade: grade(o.score),
+      assessmentAvailable: o.assessmentAvailable,
       tradeOff: fastestSum(e, fastest),
     },
     geometry: { type: 'LineString', coordinates: e.candidate.geometry as number[][] },
@@ -284,10 +344,19 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
       endM: seg.endM,
       score: seg.score,
       confidence: seg.confidence,
+      assessmentAvailable: seg.assessmentAvailable,
+      evidenceCoverage: seg.evidenceCoverage,
+      trace: seg.trace,
       indicators: seg.indicators,
       warnings: seg.warnings,
     })),
     warnings: o.warnings,
+    explanation: {
+      baseScore: o.baseScore, riskPenalty: o.riskPenalty, darkPenalty: o.darkPenalty,
+      endpointPenalty: o.endpointPenalty, cappedByLowData: o.cappedByLowData,
+      strongestSegments: [...o.segments].filter((s) => s.assessmentAvailable).sort((a, b) => b.score - a.score).slice(0, 3).map((s) => s.index + 1),
+      weakestSegments: [...o.segments].filter((s) => s.assessmentAvailable).sort((a, b) => a.score - b.score).slice(0, 3).map((s) => s.index + 1),
+    },
     dataHealth: {
       streetlightProvenance: mostCommonLightsProvenance(o),
       notes: getEnv().placesConfigured
@@ -295,6 +364,12 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
         : 'Per-segment data provenance and decision traces in route details.',
     },
   };
+}
+
+function indicatorValue(route: RouteOptionDto, key: string): number | null {
+  const ind = route.indicators[key] as { score?: number; status?: string } | undefined;
+  return ind && ind.status !== 'unknown' && ind.status !== 'limited_data' && ind.status !== 'daytime_not_applicable'
+    ? (ind.score ?? 0) / 100 : null;
 }
 
 function fastestSum(e: Evaluated, fastest: Evaluated): string {
@@ -355,7 +430,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 86400e3)}:${Math.floor((ist.getUTCHours() * 60 + ist.getUTCMinutes()) / 10)}`;
-  return `rec:equal-weights-v11-cameras:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}`;
+  return `rec:evidence-v13:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
 }
 
 /**

@@ -3,7 +3,8 @@ import { Router } from 'express';
 import type { Request } from 'express';
 import { validate, asyncWrap } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
-import { SavedRouteSchema, UserSettingsSchema } from '../schemas/index.js';
+import { FeedbackSchema, SavedRouteSchema, UserSettingsSchema } from '../schemas/index.js';
+import { getPool } from '../../db/pool.js';
 import {
   deleteSavedRoute,
   getProfile,
@@ -14,6 +15,18 @@ import { HttpError } from '../middleware/errors.js';
 
 export const meRoutes = Router();
 meRoutes.use(requireAuth);
+
+meRoutes.post('/journey-feedback', validate([{ schema: FeedbackSchema, source: 'body' }]),
+  asyncWrap(async (req, res) => {
+    const f = req.body as ReturnType<typeof FeedbackSchema.parse>;
+    const result = await getPool().query(
+      `INSERT INTO journey_feedback(user_id, journey_ref, route_ref, segment_ref, category, value, comment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
+      [userId(req), f.journeyRef, f.routeRef, f.segmentRef ?? null, f.category, f.value, f.comment ?? null],
+    );
+    if (!result.rowCount) throw new HttpError(409, 'CONFLICT', 'Feedback for this category was already submitted');
+    res.status(201).json({ data: { id: result.rows[0].id, status: 'pending' } });
+  }));
 
 function userId(req: Request): string {
   const id = (req as { user?: { sub: string } }).user?.sub;

@@ -24,14 +24,14 @@ function makeSegment(partial: Partial<SegmentInput> & { id: string; index: numbe
 }
 
 describe('scoreSegments — uncertainty blending (plan §9.2)', () => {
-  it('zero-confidence indicators fall back exactly to priors', () => {
+  it('zero-confidence indicators remain missing and do not contribute', () => {
     const seg = makeSegment({
       id: 's1', index: 0, lengthM: 200,
       lights: null, shops: null, activity: { prior: 0.4, conf: 0, provenance: 'model_est' },
     });
     const out = scoreSegments([seg], ctxWalk).segments[0];
-    expect(out.indicators.lights!.score).toBe(out.indicators.lights!.prior);
-    expect(out.indicators.shops!.score).toBe(out.indicators.shops!.prior);
+    expect(out.indicators.lights!.contribution).toBe(0);
+    expect(out.indicators.shops!.contribution).toBe(0);
     expect(out.confidence).toBeLessThan(0.2);
     expect(out.warnings).toContain('low_data_confidence');
   });
@@ -69,7 +69,8 @@ describe('shop availability — FR-202: unknown hours are never "closed"', () =>
     const out = scoreSegments([seg], ctxWalk).segments[0];
     const shops = out.indicators.shops!;
     // At 22:00 pharmacy prior is 0.5; two unknown pharmacies must score > 0
-    expect(shops.score).toBeGreaterThan(0);
+    expect(shops.status).toBe('unknown');
+    expect(shops.contribution).toBe(0);
     expect(shops.details!.openCount).toBe(0);
     expect(shops.details!.unknownHours).toBe(2);
     expect(shops.status).not.toBe('poor');
@@ -224,7 +225,7 @@ describe('engine — route-level behavior', () => {
     const out = scoreRoute([seg], { mode: 'walk', at: new Date('2026-11-08T10:00:00+05:30'), darkHours: false });
     expect(out.segments[0].indicators.lights!.status).toBe('daytime_not_applicable');
     expect(out.darkPenalty).toBe(0);
-    expect(out.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(out.confidence).toBeLessThan(0.6);
     expect(out.warnings).toContain('daytime_lights_ignored');
     expect(out.warnings.some((w) => w.startsWith('dark_stretch_'))).toBe(false);
   });

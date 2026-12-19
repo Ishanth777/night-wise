@@ -186,7 +186,7 @@ class _MapPainter extends CustomPainter {
 
     marker(origin, NwColors.primary, 6);
     marker(destination, NwColors.risky, 7);
-        marker(current, NwColors.accent, 6);
+    marker(current, NwColors.accent, 6);
 
     if (current != null && destination != null) {
       final metres = Geo.distanceM(

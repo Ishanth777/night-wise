@@ -16,7 +16,7 @@ export interface LightSample { inCoverage: boolean; nearestLightM: number | null
  */
 export function buildLightObservation(
   samples: LightSample[],
-  o: { radiusM: number; lightCount: number; maxGapM: number | null; provenance: Provenance; maxAgeDays: number | null; minInCoverageFraction?: number },
+  o: { radiusM: number; lightCount: number; maxGapM: number | null; provenance: Provenance; maxAgeDays: number | null; updatedAt?: string | null; minInCoverageFraction?: number },
 ): LightObservation | null {
   if (samples.length === 0) return null;
   const inside = samples.filter((s) => s.inCoverage);
@@ -32,5 +32,6 @@ export function buildLightObservation(
     maxGapM: o.maxGapM,
     provenance: o.provenance,
     maxAgeDays: o.maxAgeDays,
+    updatedAt: o.updatedAt ?? null,
   };
 }

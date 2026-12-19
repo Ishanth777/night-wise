@@ -120,8 +120,12 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send(() => _dio.get<dynamic>(path, queryParameters: query));
 
-  Future<dynamic> post(String path, {Object? data}) =>
-      _send(() => _dio.post<dynamic>(path, data: data));
+  Future<dynamic> post(String path, {Object? data, Duration? receiveTimeout}) =>
+      _send(() => _dio.post<dynamic>(path,
+          data: data,
+          options: receiveTimeout == null
+              ? null
+              : Options(receiveTimeout: receiveTimeout)));
 
   Future<dynamic> patch(String path, {Object? data}) =>
       _send(() => _dio.patch<dynamic>(path, data: data));

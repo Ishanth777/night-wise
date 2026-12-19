@@ -13,6 +13,7 @@ import '../../providers/app_providers.dart';
 import '../../widgets/night_map.dart';
 import '../../widgets/nw_kit.dart';
 import '../../widgets/route_card.dart';
+import '../../widgets/compare_departures.dart';
 import '../navigation/navigation_screen.dart';
 
 class RoutesScreen extends ConsumerStatefulWidget {
@@ -30,6 +31,9 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
     if (routes.isEmpty) return null;
     for (final route in routes) {
       if (route.routeId == _selectedId) return route;
+    }
+    for (final route in routes) {
+      if (route.summary.preferenceRank == 1) return route;
     }
     for (final route in routes) {
       if (route.label == 'safest') return route;
@@ -210,8 +214,9 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
                     child: NwIconButton(
                       icon: Icons.arrow_back_rounded,
                       tooltip: 'Back to map',
-                      onPressed: () =>
-                          context.canPop() ? context.pop() : context.go('/home'),
+                      onPressed: () => context.canPop()
+                          ? context.pop()
+                          : context.go('/home'),
                     ),
                   ),
                   const Spacer(),
@@ -247,28 +252,28 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               width: 430,
               child: PointerInterceptor(
                 child: _RoutesPanel(
-                recommendation: async.valueOrNull,
-                error: async.hasError ? async.error : null,
-                loading: async.isLoading,
-                selected: _selected(async.valueOrNull?.routes ?? const []),
-                selectedId: _selectedId,
-                saving: _saving,
-                onSelect: (id) => setState(() => _selectedId = id),
-                onRetry: () => ref.invalidate(recommendationProvider),
-                onSave: async.valueOrNull == null
-                    ? null
-                    : () => _saveTrip(async.valueOrNull!),
-                onSafety: _openSafety,
-                onStart: async.valueOrNull == null
-                    ? null
-                    : (route) => _startNavigation(async.valueOrNull!, route),
-                onData: async.valueOrNull == null
-                    ? null
-                    : () => _showDataSheet(async.valueOrNull!),
-                onHome: () => context.go('/home'),
-                compact: compact,
-                floating: true,
-              ),
+                  recommendation: async.valueOrNull,
+                  error: async.hasError ? async.error : null,
+                  loading: async.isLoading,
+                  selected: _selected(async.valueOrNull?.routes ?? const []),
+                  selectedId: _selectedId,
+                  saving: _saving,
+                  onSelect: (id) => setState(() => _selectedId = id),
+                  onRetry: () => ref.invalidate(recommendationProvider),
+                  onSave: async.valueOrNull == null
+                      ? null
+                      : () => _saveTrip(async.valueOrNull!),
+                  onSafety: _openSafety,
+                  onStart: async.valueOrNull == null
+                      ? null
+                      : (route) => _startNavigation(async.valueOrNull!, route),
+                  onData: async.valueOrNull == null
+                      ? null
+                      : () => _showDataSheet(async.valueOrNull!),
+                  onHome: () => context.go('/home'),
+                  compact: compact,
+                  floating: true,
+                ),
               ),
             )
           else
@@ -283,28 +288,28 @@ class _RoutesScreenState extends ConsumerState<RoutesScreen> {
               snapSizes: const [0.25, 0.48, 0.90],
               builder: (context, scrollController) => PointerInterceptor(
                 child: _RoutesPanel(
-                recommendation: async.valueOrNull,
-                error: async.hasError ? async.error : null,
-                loading: async.isLoading,
-                selected: _selected(async.valueOrNull?.routes ?? const []),
-                selectedId: _selectedId,
-                saving: _saving,
-                onSelect: (id) => setState(() => _selectedId = id),
-                onRetry: () => ref.invalidate(recommendationProvider),
-                onSave: async.valueOrNull == null
-                    ? null
-                    : () => _saveTrip(async.valueOrNull!),
-                onSafety: _openSafety,
-                onStart: async.valueOrNull == null
-                    ? null
-                    : (route) => _startNavigation(async.valueOrNull!, route),
-                onData: async.valueOrNull == null
-                    ? null
-                    : () => _showDataSheet(async.valueOrNull!),
-                onHome: () => context.go('/home'),
-                compact: true,
-                scrollController: scrollController,
-              ),
+                  recommendation: async.valueOrNull,
+                  error: async.hasError ? async.error : null,
+                  loading: async.isLoading,
+                  selected: _selected(async.valueOrNull?.routes ?? const []),
+                  selectedId: _selectedId,
+                  saving: _saving,
+                  onSelect: (id) => setState(() => _selectedId = id),
+                  onRetry: () => ref.invalidate(recommendationProvider),
+                  onSave: async.valueOrNull == null
+                      ? null
+                      : () => _saveTrip(async.valueOrNull!),
+                  onSafety: _openSafety,
+                  onStart: async.valueOrNull == null
+                      ? null
+                      : (route) => _startNavigation(async.valueOrNull!, route),
+                  onData: async.valueOrNull == null
+                      ? null
+                      : () => _showDataSheet(async.valueOrNull!),
+                  onHome: () => context.go('/home'),
+                  compact: true,
+                  scrollController: scrollController,
+                ),
               ),
             ),
         ],
@@ -491,6 +496,11 @@ class _RoutesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _TripLine(recommendation: recommendation!, summary: summary),
+        const CompareDeparturesButton(),
+        if (summary.summary.preferenceRank != null)
+          Text(
+              'Your preference rank · ${summary.summary.preferenceRank} of ${routes.length}',
+              style: NwText.small),
         const SizedBox(height: 10),
         const _RouteColorLegend(),
         if (safest != null &&
@@ -716,12 +726,13 @@ class _RouteColorLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 14,
+      spacing: 12,
       runSpacing: 6,
       children: const [
-        _LegendDot(color: NwColors.safest, label: 'Safest'),
-        _LegendDot(color: NwColors.fastest, label: 'Fastest'),
-        _LegendDot(color: NwColors.routeAlt, label: 'Alternative'),
+        _LegendDot(color: Color(0xFF22C55E), label: 'Safe (75+)'),
+        _LegendDot(color: Color(0xFFFACC15), label: 'Moderate (55–74)'),
+        _LegendDot(color: Color(0xFFFB923C), label: 'Caution (40–54)'),
+        _LegendDot(color: Color(0xFFFF5B5B), label: 'Low (<40)'),
       ],
     );
   }

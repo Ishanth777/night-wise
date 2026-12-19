@@ -44,6 +44,7 @@ export function normalizeLights(
       lights: obs.count,
       verifiedLights: obs.verifiedCount,
       maxGapM: obs.maxGapM,
+      maxAgeDays: obs.maxAgeDays,
     },
   };
 }

@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
+import '../core/utils/geo.dart';
 import '../core/utils/route_classification.dart';
 import 'map_navigation.dart';
 
@@ -181,6 +182,23 @@ class _WebNightMapState extends State<NightMap> {
             'label': route.label,
             'coordinates': route.coordinates,
             'color': (roles[route.routeId]?.polylineHex) ?? '#858585',
+            'segments': [
+              for (final seg in route.segments)
+                () {
+                  final slice = Geo.slicePolyline(
+                    route.coordinates,
+                    seg.startM.toDouble(),
+                    seg.endM.toDouble(),
+                  );
+                  if (slice.length < 2) return null;
+                  return {
+                    'coordinates': slice,
+                    'color': seg.assessmentAvailable
+                        ? Geo.safetyHexColor(seg.score)
+                        : '#666666',
+                  };
+                }(),
+            ].whereType<Map<String, dynamic>>().toList(),
           },
       ],
     };

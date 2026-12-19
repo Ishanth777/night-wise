@@ -42,6 +42,7 @@ const EnvSchema = z.object({
   RATE_LIMIT_RECOMMEND_PER_HOUR_USER: z.coerce.number().default(120),
   RATE_LIMIT_RECOMMEND_PER_HOUR_IP: z.coerce.number().default(30),
   RATE_LIMIT_REPORTS_PER_DAY_USER: z.coerce.number().default(5),
+  RATE_LIMIT_REPORTS_PER_DAY_ANON: z.coerce.number().default(3),
 
   OSM_PBF_PATH: z.string().optional(),
 });

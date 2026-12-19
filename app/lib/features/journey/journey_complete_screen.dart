@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/theme.dart';
 import '../../widgets/night_map.dart';
 import '../../widgets/nw_kit.dart';
+import '../../widgets/journey_feedback.dart';
 import '../navigation/navigation_screen.dart';
 
 class JourneyCompleteScreen extends ConsumerStatefulWidget {
@@ -17,8 +18,6 @@ class JourneyCompleteScreen extends ConsumerStatefulWidget {
 }
 
 class _JourneyCompleteScreenState extends ConsumerState<JourneyCompleteScreen> {
-  String? _feedback;
-
   @override
   Widget build(BuildContext context) {
     final args = widget.args;
@@ -51,13 +50,14 @@ class _JourneyCompleteScreenState extends ConsumerState<JourneyCompleteScreen> {
                 const Icon(Icons.check_circle_outline_rounded,
                     color: NwColors.safest, size: 66),
                 const SizedBox(height: 10),
-                Text('Journey complete',
+                Text(args.completed ? 'Journey complete' : 'Journey ended',
                     textAlign: TextAlign.center,
                     style: NwText.display.copyWith(fontSize: 28)),
                 const SizedBox(height: 8),
                 Center(
                     child: NwPill(
-                        label: 'You\'ve arrived',
+                        label:
+                            args.completed ? 'You\'ve arrived' : 'Trip ended',
                         icon: Icons.verified_user_outlined,
                         color: NwColors.safest,
                         background: NwColors.canvas)),
@@ -141,49 +141,9 @@ class _JourneyCompleteScreenState extends ConsumerState<JourneyCompleteScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('How did this route feel?',
-                              style: NwText.h3),
-                          const SizedBox(height: 12),
-                          Row(children: [
-                            for (final item in [
-                              (
-                                'Comfortable',
-                                Icons.sentiment_satisfied_outlined
-                              ),
-                              ('Okay', Icons.sentiment_neutral_outlined),
-                              (
-                                'Uncomfortable',
-                                Icons.sentiment_dissatisfied_outlined
-                              )
-                            ])
-                              Expanded(
-                                  child: Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: OutlinedButton(
-                                          onPressed: () => setState(
-                                              () => _feedback = item.$1),
-                                          style: OutlinedButton.styleFrom(
-                                              side: BorderSide(
-                                                  color: _feedback == item.$1
-                                                      ? NwColors.safest
-                                                      : NwColors.lineStrong),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      vertical: 10)),
-                                          child: Column(children: [
-                                            Icon(item.$2, size: 20),
-                                            const SizedBox(height: 4),
-                                            Text(item.$1,
-                                                textAlign: TextAlign.center,
-                                                style: NwText.small)
-                                          ]))))
-                          ]),
-                          if (_feedback != null)
-                            const Padding(
-                                padding: EdgeInsets.only(top: 6),
-                                child: Text(
-                                    'Thanks for sharing how your journey felt.',
-                                    style: NwText.small)),
+                          JourneyFeedback(
+                              routeRef: route.routeId,
+                              segmentCount: route.segments.length),
                           const Divider(height: 20),
                           ListTile(
                               contentPadding: EdgeInsets.zero,

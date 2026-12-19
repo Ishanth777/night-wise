@@ -46,7 +46,7 @@ class ReportSubmittedScreen extends StatelessWidget {
                       style: NwText.display.copyWith(fontSize: 27)),
                   const SizedBox(height: 10),
                   const Text(
-                      'Thanks for contributing a local observation. Your published report becomes a community signal for environmental route estimates.',
+                      'Thanks for contributing a local observation. Your report will be reviewed before it can inform route estimates.',
                       textAlign: TextAlign.center,
                       style: NwText.bodyMuted),
                   const SizedBox(height: 24),

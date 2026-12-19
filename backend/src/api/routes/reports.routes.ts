@@ -18,7 +18,7 @@ reportRoutes.post('/', reportsRateLimit, optionalAuth,
     const out = await createReport(input, user?.sub ?? null, (res.locals as { deviceHash?: string }).deviceHash ?? null);
     res.status(201).json({
       data: out,
-      meta: { moderationNotice: 'Report published and factored into nearby safety scores. Reports are anonymous; we store only a hashed device fingerprint.' },
+      meta: { moderationNotice: 'Report submitted for moderation. Published reports may inform nearby assessments.' },
     });
   }));
 
@@ -63,12 +63,12 @@ reportRoutes.get('/pending', requireAuth,
 reportRoutes.post('/:id/moderate', requireAuth,
   validate([{ schema: ModerateReportSchema, source: 'body' }]),
   asyncWrap(async (req, res) => {
-    const { decision, note } = req.body as { decision: 'published' | 'rejected'; note?: string };
+    const { decision, note, verified } = req.body as { decision: 'published' | 'rejected'; note?: string; verified?: boolean };
     const user = (req as { user?: { role?: string } }).user;
     if (user?.role !== 'moderator' && user?.role !== 'admin') {
       res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Moderator role required' } });
       return;
     }
-    await moderate(Number(req.params.id), decision, note);
+    await moderate(Number(req.params.id), decision, note, verified);
     res.status(204).end();
   }));

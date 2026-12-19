@@ -11,18 +11,20 @@ class ScoreBadge extends StatelessWidget {
     this.size = 64,
     this.grade,
     this.onDark = false,
+    this.available = true,
   });
 
   final int score;
   final double size;
   final String? grade;
   final bool onDark;
+  final bool available;
 
   @override
   Widget build(BuildContext context) {
     final arc = NwTheme.scoreColor(score);
     return Semantics(
-      label: 'Night activity score $score out of 100. Not a safety rating.',
+      label: available ? 'Night activity score $score out of 100. Not a safety rating.' : 'Insufficient evidence',
       child: SizedBox(
         width: size,
         height: size,
@@ -30,7 +32,7 @@ class ScoreBadge extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             CircularProgressIndicator(
-              value: (score / 100).clamp(0.02, 1.0),
+              value: available ? (score / 100).clamp(0.02, 1.0) : 0,
               strokeWidth: size * 0.055,
               backgroundColor: onDark ? Colors.white12 : NwColors.line,
               valueColor: AlwaysStoppedAnimation<Color>(arc),
@@ -41,7 +43,7 @@ class ScoreBadge extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '$score',
+                    available ? '$score' : '—',
                     style: TextStyle(
                       fontFamily: 'SpaceGrotesk',
                       fontSize: size * 0.31,

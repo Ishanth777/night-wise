@@ -33,32 +33,41 @@ export function normalizeReports(
   ctx: { now: Date; tauDays: number; capRaw: number },
 ): Normalized {
   if (!reports || reports.length === 0) {
-    // Absence of reports is fairly reliable information about absence of signals
+    // No reports cannot establish that a place is comfortable or safe.
     return {
-      value: 85, conf: 0.8, status: 'good', basis: 'no_user_reports',
+      value: 0, conf: 0, status: 'unknown', basis: 'no_user_reports',
       details: { recentReports: 0 },
     };
   }
   const tauH = ctx.tauDays * 24;
   const byCell = new Map<string, number>();
   let rRaw = 0;
+  let verifiedRaw = 0;
+  let unverifiedRaw = 0;
   for (const r of reports) {
-    const decay = Math.exp(-r.ageHours / tauH);
+    if (r.conflicting) continue;
+    const decay = Math.exp(-Math.max(0, r.ageHours) / tauH);
     const n = (byCell.get(r.cell) ?? 0) + 1;
     byCell.set(r.cell, n);
     const sybil = n === 1 ? 1 : 1 / Math.sqrt(n);
-    rRaw += r.severity * clamp(r.trust, 0.3, 1.5) * decay * sybil;
+    const contribution = r.severity * clamp(r.trust, 0, 1) * decay * sybil;
+    if (r.verified) verifiedRaw += contribution;
+    else unverifiedRaw += contribution;
   }
-  const conf = Math.min(0.8, 0.55 + 0.05 * Math.min(5, reports.length));
+  // A cluster of unverified reports cannot dominate a route assessment.
+  rRaw = verifiedRaw + Math.min(unverifiedRaw * 0.25, ctx.capRaw * 0.2);
+  const conflicting = reports.filter((r) => r.conflicting).length;
+  const conf = (verifiedRaw > 0 ? 0.8 : unverifiedRaw > 0 ? 0.35 : 0) * (1 - conflicting / reports.length);
   const riskRatio = clamp(rRaw / ctx.capRaw, 0, 1);
   const value = Math.round(85 * (1 - riskRatio));
   const status = value >= 70 ? 'good' : value >= 40 ? 'moderate' : 'poor';
   return {
     value,
     conf,
-    status,
+    status: conf === 0 ? 'limited_data' : status,
     basis: `user_reports_${reports.length}`,
-    details: { rawWeighted: Number(rRaw.toFixed(2)), distinctCells: byCell.size, recentReports: reports.length },
+    details: { rawWeighted: Number(rRaw.toFixed(2)), distinctCells: byCell.size, recentReports: reports.length,
+      verified: verifiedRaw > 0, conflicting, updatedAt: reports.map((r) => r.updatedAt).filter(Boolean).sort().at(-1) ?? null },
   };
 }
 

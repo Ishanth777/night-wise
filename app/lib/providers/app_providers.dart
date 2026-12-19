@@ -150,6 +150,9 @@ final vehicleTypeProvider = StateProvider<String>((ref) => 'car');
 
 final safetySliderProvider = StateProvider<double>((ref) => 0.8);
 
+final routePrioritiesProvider =
+    StateProvider<Map<String, double>?>((ref) => null);
+
 final departureTimeProvider = StateProvider<DateTime>(
     (ref) => DateTime.now().add(const Duration(minutes: 5)));
 

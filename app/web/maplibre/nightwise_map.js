@@ -256,7 +256,19 @@
         geometry: { type: 'LineString', coordinates: route.coordinates },
       };
       if ((selectedId && route.id === selectedId) || (!selectedId && routes.length === 1)) {
-        selectedFeatures.push(feature);
+        const segs = Array.isArray(route.segments) ? route.segments : [];
+        if (segs.length > 0) {
+          segs.forEach(function (seg) {
+            if (!seg || !Array.isArray(seg.coordinates) || seg.coordinates.length < 2) return;
+            selectedFeatures.push({
+              type: 'Feature',
+              properties: { id: route.id, label: route.label || '', color: seg.color || route.color || palette.accent },
+              geometry: { type: 'LineString', coordinates: seg.coordinates },
+            });
+          });
+        } else {
+          selectedFeatures.push(feature);
+        }
       } else {
         baseFeatures.push(feature);
       }

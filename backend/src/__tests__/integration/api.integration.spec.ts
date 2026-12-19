@@ -51,10 +51,16 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
   const password = 'integration-pass-123';
   let session: Session;
   let reportId: string | null = null;
+  const fixtureReportIds: number[] = [];
   let walkRouteId: string | null = null;
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
+    process.env.RATE_LIMIT_REPORTS_PER_DAY_USER = '100';
+    process.env.RATE_LIMIT_REPORTS_PER_DAY_ANON = '100';
+    process.env.RATE_LIMIT_GLOBAL_PER_HOUR = '10000';
+    process.env.RATE_LIMIT_RECOMMEND_PER_HOUR_IP = '10000';
+    process.env.RATE_LIMIT_RECOMMEND_PER_HOUR_USER = '10000';
     // Import after the env is set so getEnv() validation sees test values.
     const { createApp } = await import('../../api/app.js');
     const poolModule = await import('../../db/pool.js');
@@ -66,6 +72,8 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
   afterAll(async () => {
     // Best-effort cleanup so repeated runs do not accumulate accounts.
     try {
+      if (reportId && pool) await pool().query('DELETE FROM safety_reports WHERE id = $1', [reportId]);
+      if (fixtureReportIds.length && pool) await pool().query('DELETE FROM safety_reports WHERE id = ANY($1::bigint[])', [fixtureReportIds]);
       if (session?.accessToken) {
         await request(app)
           .delete('/api/auth/account')
@@ -142,7 +150,7 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
     const data = res.body.data;
     expect(data.mode).toBe('walk');
     expect(data.routes.length).toBeGreaterThanOrEqual(1);
-    expect(data.disclaimer).toMatch(/environmental estimates/i);
+    expect(data.disclaimer).toMatch(/estimates.*not safety ratings|estimates, not safety ratings/i);
     expect(['HIT', 'MISS']).toContain(data.meta.cache);
 
     walkRouteId = data.routes[0].routeId;
@@ -192,7 +200,7 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
     expect(res.body.data.route.routeId).toBe(walkRouteId);
     expect(res.body.data.mode).toBe('walk');
     expect(res.body.data.route.segments.length).toBeGreaterThan(0);
-    expect(res.body.data.disclaimer).toMatch(/environmental estimates/i);
+    expect(res.body.data.disclaimer).toMatch(/estimates, not safety ratings/i);
 
     await request(app)
       .get('/api/routes/rt_00000000000000000000')
@@ -243,7 +251,7 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
     }
   });
 
-  it('accepts a pseudonymous community report and returns it nearby', async () => {
+  it('holds a pseudonymous community report for moderation', async () => {
     const res = await request(app)
       .post('/api/reports')
       .set('X-Device-Fingerprint', 'it-device-fingerprint')
@@ -252,14 +260,15 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
 
     reportId = String(res.body.data.id);
     expect(reportId).toBeTruthy();
-    expect(res.body.data.status).toBe('published');
-    expect(res.body.meta.moderationNotice).toMatch(/published/i);
+    expect(res.body.data.status).toBe('pending');
+    expect(res.body.meta.moderationNotice).toMatch(/moderation/i);
 
     const nearby = await request(app)
       .get('/api/reports/nearby')
       .query({ lat: MG_ROAD.lat, lng: MG_ROAD.lng, radiusM: 800 })
       .expect(200);
     expect(Array.isArray(nearby.body.data)).toBe(true);
+    expect(nearby.body.data.some((r: { id: number }) => String(r.id) === reportId)).toBe(false);
   });
 
   it.skipIf(!RUN_NETWORK)('geocodes a landmark through the configured geocoder', async () => {
@@ -325,6 +334,52 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
       .set('Authorization', `Bearer ${session.accessToken}`)
       .expect(204);
     expect(removed.body).toEqual({});
+  });
+
+  it('persists structured priorities and validates journey feedback', async () => {
+    const auth = `Bearer ${session.accessToken}`;
+    const priorities = { lights: 1, shops: 0.7, activity: 0.5, emergency: 0.8, isolation: 0.9, duration: 0.4, distance: 0.3 };
+    const settings = await request(app).patch('/api/me/settings').set('Authorization', auth)
+      .send({ priorities }).expect(200);
+    expect(settings.body.data.settings.priorities).toEqual(priorities);
+    const profile = await request(app).get('/api/me/profile').set('Authorization', auth).expect(200);
+    expect(profile.body.data.settings.priorities).toEqual(priorities);
+    expect(walkRouteId).toMatch(/^rt_[a-f0-9]{20}$/);
+    const feedback = { journeyRef: `j_${'a'.repeat(32)}`, routeRef: walkRouteId, category: 'lighting', value: 'unsure' };
+    await request(app).post('/api/me/journey-feedback').set('Authorization', auth).send(feedback).expect(201);
+    await request(app).post('/api/me/journey-feedback').set('Authorization', auth).send(feedback).expect(409);
+    await request(app).post('/api/me/journey-feedback').set('Authorization', auth)
+      .send({ ...feedback, value: 'invented' }).expect(400);
+  });
+
+  it('compares real routes at two departure times', async () => {
+    const first = istIso(new Date(Date.now() + 3600e3));
+    const second = istIso(new Date(Date.now() + 2 * 3600e3));
+    const journey = { origin: MG_ROAD, destination: CUBBON_PARK, mode: 'walk', departureTime: first };
+    const auth = `Bearer ${session.accessToken}`;
+    await request(app).post('/api/routes/compare-times').set('Authorization', auth)
+      .send({ journey, departureTimes: [first, first] }).expect(400);
+    const compared = await request(app).post('/api/routes/compare-times').set('Authorization', auth)
+      .send({ journey, departureTimes: [first, second] }).expect(200);
+    expect(compared.body.data).toHaveLength(2);
+    for (const result of compared.body.data) {
+      expect(result.routes.length).toBeGreaterThan(0);
+      expect(result.routes[0].segments.length).toBeGreaterThan(0);
+      expect(result.routes[0].explanation).toBeTruthy();
+    }
+    expect(compared.body.data[0].computedFor).not.toBe(compared.body.data[1].computedFor);
+  });
+
+  it('expires published incident reports from nearby results', async () => {
+    const created = await request(app).post('/api/reports').set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ kind: 'streetlight_out', severity: 2, ...MG_ROAD }).expect(201);
+    const id = created.body.data.id;
+    fixtureReportIds.push(Number(id));
+    expect(created.body.data.verificationStatus).toBe('unverified');
+    expect(Date.parse(created.body.data.expiresAt)).toBeGreaterThan(Date.parse(created.body.data.createdAt));
+    await pool!().query("UPDATE safety_reports SET status='published', expires_score_at=now() - interval '1 minute' WHERE id=$1", [id]);
+    const nearby = await request(app).get('/api/reports/nearby').query({ ...MG_ROAD, radiusM: 800 }).expect(200);
+    expect(nearby.body.data.some((r: { id: number }) => String(r.id) === String(id))).toBe(false);
   });
 
   it('accepts confirm/deny votes on a published report but not on your own', async () => {

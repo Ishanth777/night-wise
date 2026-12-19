@@ -12,6 +12,7 @@ import '../../providers/app_providers.dart';
 import '../../widgets/night_map.dart';
 import '../../widgets/nw_kit.dart';
 import '../../widgets/nw_shell.dart';
+import '../../widgets/route_preferences.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -310,6 +311,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       vehicleType: ref.read(vehicleTypeProvider),
       departureTime: normalized,
       safetyVsTime: ref.read(safetySliderProvider),
+      priorities: ref.read(routePrioritiesProvider),
     );
     ref.invalidate(recommendationProvider);
     setState(() {
@@ -1142,6 +1144,7 @@ class _PlannerContent extends StatelessWidget {
         ),
 
         SizedBox(height: dense ? 12 : 16),
+        const RoutePreferencesButton(),
         NwActionButton(
           label: 'Compare night routes',
           icon: Icons.arrow_forward_rounded,

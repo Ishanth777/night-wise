@@ -22,12 +22,14 @@ class NavigationArgs {
     required this.origin,
     required this.destination,
     required this.mode,
+    this.completed = true,
   });
 
   final RouteOption route;
   final LatLngPoint origin;
   final LatLngPoint destination;
   final String mode;
+  final bool completed;
 }
 
 class NavigationScreen extends ConsumerStatefulWidget {
@@ -142,7 +144,15 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
         ],
       ),
     );
-    if (confirmed == true && mounted) context.go('/home');
+    if (confirmed == true && mounted)
+      context.go('/journey-complete',
+          extra: NavigationArgs(
+            route: widget.args.route,
+            origin: widget.args.origin,
+            destination: widget.args.destination,
+            mode: widget.args.mode,
+            completed: false,
+          ));
   }
 
   @override

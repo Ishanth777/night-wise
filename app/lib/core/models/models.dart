@@ -5,7 +5,8 @@ library;
 
 double _d(dynamic v, [double fallback = 0]) =>
     v is num ? v.toDouble() : double.tryParse('$v') ?? fallback;
-int _i(dynamic v, [int fallback = 0]) => v is num ? v.toInt() : int.tryParse('$v') ?? fallback;
+int _i(dynamic v, [int fallback = 0]) =>
+    v is num ? v.toInt() : int.tryParse('$v') ?? fallback;
 
 class LatLngPoint {
   const LatLngPoint(this.lat, this.lng);
@@ -108,15 +109,22 @@ class IndicatorScore {
   final double avgConfidence;
   final Map<String, dynamic> details;
 
-  factory IndicatorScore.fromJson(String key, Map<String, dynamic> j) => IndicatorScore(
+  factory IndicatorScore.fromJson(String key, Map<String, dynamic> j) =>
+      IndicatorScore(
         key: key,
         score: _i(j['score']),
         status: '${j['status'] ?? 'unknown'}',
         basis: '${j['basis'] ?? ''}',
         minLengthScore: _i(j['minLengthScore'], _i(j['score'])),
-        avgConfidence: _d(j['avgConfidence']),
-        details: Map<String, dynamic>.from(j)..removeWhere(
-            (k, _) => const {'score', 'status', 'basis', 'minLengthScore', 'avgConfidence'}.contains(k)),
+        avgConfidence: _d(j['avgConfidence'] ?? j['conf']),
+        details: Map<String, dynamic>.from(j)
+          ..removeWhere((k, _) => const {
+                'score',
+                'status',
+                'basis',
+                'minLengthScore',
+                'avgConfidence'
+              }.contains(k)),
       );
 
   String get label => switch (key) {
@@ -140,6 +148,7 @@ class SegmentScore {
     required this.confidence,
     required this.indicators,
     required this.warnings,
+    this.assessmentAvailable = true,
   });
 
   final int segId;
@@ -149,19 +158,24 @@ class SegmentScore {
   final double confidence;
   final Map<String, IndicatorScore> indicators;
   final List<String> warnings;
+  final bool assessmentAvailable;
 
   double get lengthM => endM - startM;
 
   factory SegmentScore.fromJson(Map<String, dynamic> j) {
-    final rawInd = (j['indicators'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final rawInd =
+        (j['indicators'] as Map?)?.cast<String, dynamic>() ?? const {};
     return SegmentScore(
       segId: _i(j['segId']),
       startM: _d(j['startM']),
       endM: _d(j['endM']),
       score: _i(j['score']),
       confidence: _d(j['confidence']),
-      indicators: rawInd.map((k, v) => MapEntry(k, IndicatorScore.fromJson(k, (v as Map).cast<String, dynamic>()))),
-      warnings: ((j['warnings'] as List?) ?? const []).map((e) => '$e').toList(),
+      assessmentAvailable: j['assessmentAvailable'] != false,
+      indicators: rawInd.map((k, v) => MapEntry(
+          k, IndicatorScore.fromJson(k, (v as Map).cast<String, dynamic>()))),
+      warnings:
+          ((j['warnings'] as List?) ?? const []).map((e) => '$e').toList(),
     );
   }
 }
@@ -174,6 +188,8 @@ class RouteSummary {
     required this.confidence,
     required this.safetyGrade,
     required this.tradeOff,
+    this.assessmentAvailable = true,
+    this.preferenceRank,
   });
 
   final int distanceM;
@@ -182,6 +198,8 @@ class RouteSummary {
   final double confidence;
   final String safetyGrade;
   final String tradeOff;
+  final bool assessmentAvailable;
+  final int? preferenceRank;
 
   String get durationText {
     final min = durationS ~/ 60;
@@ -190,8 +208,9 @@ class RouteSummary {
     return '${min ~/ 60} h ${min % 60} min';
   }
 
-  String get distanceText =>
-      distanceM >= 1000 ? '${(distanceM / 1000).toStringAsFixed(1)} km' : '$distanceM m';
+  String get distanceText => distanceM >= 1000
+      ? '${(distanceM / 1000).toStringAsFixed(1)} km'
+      : '$distanceM m';
 
   factory RouteSummary.fromJson(Map<String, dynamic> j) => RouteSummary(
         distanceM: _i(j['distanceM']),
@@ -200,6 +219,9 @@ class RouteSummary {
         confidence: _d(j['confidence']),
         safetyGrade: '${j['safetyGrade'] ?? 'poor'}',
         tradeOff: '${j['tradeOff'] ?? ''}',
+        assessmentAvailable: j['assessmentAvailable'] != false,
+        preferenceRank:
+            j['preferenceRank'] is num ? _i(j['preferenceRank']) : null,
       );
 }
 
@@ -214,6 +236,7 @@ class RouteOption {
     required this.warnings,
     required this.streetlightProvenance,
     required this.dataNotes,
+    this.explanation = const {},
   });
 
   final String routeId;
@@ -227,6 +250,7 @@ class RouteOption {
   final List<String> warnings;
   final String streetlightProvenance;
   final String dataNotes;
+  final Map<String, dynamic> explanation;
 
   String get labelTitle => switch (label) {
         'safest' => 'Safest',
@@ -236,31 +260,39 @@ class RouteOption {
       };
 
   bool get hasLimitedLightingData => streetlightProvenance != 'verified';
-  bool get usesGooglePlaces => segments.any((segment) =>
-      segment.indicators.values.any((indicator) => indicator.basis.contains('google')));
+  bool get usesGooglePlaces =>
+      segments.any((segment) => segment.indicators.values
+          .any((indicator) => indicator.basis.contains('google')));
 
   factory RouteOption.fromJson(Map<String, dynamic> j) {
     final geom = (j['geometry'] as Map?)?.cast<String, dynamic>() ?? const {};
     final rawCoords = (geom['coordinates'] as List?) ?? const [];
-    final rawInd = (j['indicators'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final rawInd =
+        (j['indicators'] as Map?)?.cast<String, dynamic>() ?? const {};
     final rawSegs = (j['segments'] as List?) ?? const [];
-    final health = (j['dataHealth'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final health =
+        (j['dataHealth'] as Map?)?.cast<String, dynamic>() ?? const {};
     return RouteOption(
       routeId: '${j['routeId']}',
       label: '${j['label']}',
-      summary: RouteSummary.fromJson((j['summary'] as Map).cast<String, dynamic>()),
+      summary:
+          RouteSummary.fromJson((j['summary'] as Map).cast<String, dynamic>()),
       coordinates: rawCoords
           .map((c) => (c as List).map((n) => _d(n)).toList())
           .where((c) => c.length >= 2)
           .toList(),
-      indicators: rawInd.map((k, v) =>
-          MapEntry(k, IndicatorScore.fromJson(k, (v as Map).cast<String, dynamic>()))),
+      indicators: rawInd.map((k, v) => MapEntry(
+          k, IndicatorScore.fromJson(k, (v as Map).cast<String, dynamic>()))),
       segments: rawSegs
           .map((s) => SegmentScore.fromJson((s as Map).cast<String, dynamic>()))
           .toList(),
-      warnings: ((j['warnings'] as List?) ?? const []).map((e) => '$e').toList(),
-      streetlightProvenance: '${health['streetlightProvenance'] ?? 'model_est'}',
+      warnings:
+          ((j['warnings'] as List?) ?? const []).map((e) => '$e').toList(),
+      streetlightProvenance:
+          '${health['streetlightProvenance'] ?? 'model_est'}',
       dataNotes: '${health['notes'] ?? ''}',
+      explanation:
+          (j['explanation'] as Map?)?.cast<String, dynamic>() ?? const {},
     );
   }
 }
@@ -295,7 +327,8 @@ class Recommendation {
       routes: ((j['routes'] as List?) ?? const [])
           .map((r) => RouteOption.fromJson((r as Map).cast<String, dynamic>()))
           .toList(),
-      dataHealth: (j['dataHealth'] as Map?)?.cast<String, dynamic>() ?? const {},
+      dataHealth:
+          (j['dataHealth'] as Map?)?.cast<String, dynamic>() ?? const {},
       disclaimer: '${j['disclaimer'] ?? ''}',
       cacheHit: '${meta['cache']}' == 'HIT',
       tookMs: _i(meta['took']),
@@ -351,6 +384,9 @@ enum ReportKind {
   unsafeIsolated('unsafe_isolated', 'Isolated / deserted'),
   noFootpath('no_footpath', 'No footpath'),
   construction('construction', 'Construction / obstruction'),
+  streetlightOut('streetlight_out', 'Streetlight not working'),
+  roadObstruction('road_obstruction', 'Road obstruction'),
+  publicDisturbance('public_disturbance', 'Public disturbance'),
   crowdSafe('crowd_safe', 'Feels safe / busy'),
   other('other', 'Other');
 
@@ -372,12 +408,14 @@ class UserSettings {
     this.defaultMode = 'walk',
     this.vehicleType,
     this.avoidSteps = false,
+    this.priorities,
   });
 
   final double safetyVsTime;
   final String defaultMode;
   final String? vehicleType;
   final bool avoidSteps;
+  final Map<String, double>? priorities;
 
   factory UserSettings.fromJson(Map<String, dynamic>? j) {
     final raw = j ?? const <String, dynamic>{};
@@ -388,6 +426,10 @@ class UserSettings {
           ? 'two_wheeler'
           : (raw['vehicleType'] == 'car' ? 'car' : null),
       avoidSteps: raw['avoidSteps'] == true,
+      priorities: raw['priorities'] is Map
+          ? (raw['priorities'] as Map)
+              .map((k, v) => MapEntry('$k', _d(v).clamp(0.0, 1.0).toDouble()))
+          : null,
     );
   }
 
@@ -396,6 +438,7 @@ class UserSettings {
         'defaultMode': defaultMode,
         'vehicleType': vehicleType,
         'avoidSteps': avoidSteps,
+        if (priorities != null) 'priorities': priorities,
       };
 }
 
@@ -420,8 +463,10 @@ class SavedRoute {
         id: _i(j['id']),
         label: '${j['label'] ?? 'Saved route'}',
         mode: '${j['mode'] ?? 'walk'}',
-        origin: LatLngPoint.fromJson((j['origin'] as Map).cast<String, dynamic>()),
-        destination: LatLngPoint.fromJson((j['destination'] as Map).cast<String, dynamic>()),
+        origin:
+            LatLngPoint.fromJson((j['origin'] as Map).cast<String, dynamic>()),
+        destination: LatLngPoint.fromJson(
+            (j['destination'] as Map).cast<String, dynamic>()),
         createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
       );
 }
@@ -457,7 +502,8 @@ class UserProfile {
       displayName: j['displayName'] as String?,
       role: '${j['role'] ?? 'user'}',
       createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
-      settings: UserSettings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>()),
+      settings: UserSettings.fromJson(
+          (j['settings'] as Map?)?.cast<String, dynamic>()),
       reportsSubmitted: _i(stats['reportsSubmitted']),
       votesCast: _i(stats['votesCast']),
       savedRoutes: ((j['savedRoutes'] as List?) ?? const [])

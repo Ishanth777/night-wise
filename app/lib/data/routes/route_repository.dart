@@ -11,6 +11,7 @@ class RecommendationRequest {
     required this.departureTime,
     this.vehicleType,
     this.safetyVsTime = 0.8,
+    this.priorities,
   });
 
   final LatLngPoint origin;
@@ -19,6 +20,7 @@ class RecommendationRequest {
   final String? vehicleType;
   final DateTime departureTime;
   final double safetyVsTime;
+  final Map<String, double>? priorities;
 
   Map<String, dynamic> toJson() => {
         'origin': origin.toJson(),
@@ -26,7 +28,10 @@ class RecommendationRequest {
         'mode': mode,
         if (mode == 'vehicle') 'vehicleType': vehicleType ?? 'car',
         'departureTime': isoWithOffset(departureTime),
-        'userPrefs': {'safetyVsTime': safetyVsTime},
+        'userPrefs': {
+          'safetyVsTime': safetyVsTime,
+          if (priorities != null) 'priorities': priorities
+        },
       };
 
   @override
@@ -39,7 +44,8 @@ class RecommendationRequest {
       other.mode == mode &&
       other.vehicleType == vehicleType &&
       other.departureTime == departureTime &&
-      other.safetyVsTime == safetyVsTime;
+      other.safetyVsTime == safetyVsTime &&
+      identical(other.priorities, priorities);
 
   @override
   int get hashCode => Object.hash(
@@ -51,6 +57,7 @@ class RecommendationRequest {
         vehicleType,
         departureTime,
         safetyVsTime,
+        priorities,
       );
 }
 
@@ -74,6 +81,20 @@ class RouteRepository {
   Future<Recommendation> recommend(RecommendationRequest request) async {
     final data = await _api.post('/routes/recommend', data: request.toJson());
     return Recommendation.fromJson((data as Map).cast<String, dynamic>());
+  }
+
+  Future<List<Recommendation>> compareTimes(
+      RecommendationRequest request, List<DateTime> times) async {
+    final data = await _api.post('/routes/compare-times',
+        receiveTimeout: const Duration(minutes: 3),
+        data: {
+          'journey': request.toJson(),
+          'departureTimes': times.map(isoWithOffset).toList(),
+        });
+    return (data as List)
+        .whereType<Map>()
+        .map((j) => Recommendation.fromJson(j.cast<String, dynamic>()))
+        .toList();
   }
 
   Future<List<PlaceResult>> searchPlaces(

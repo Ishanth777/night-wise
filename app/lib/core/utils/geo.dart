@@ -89,15 +89,14 @@ class Geo {
     t = t.clamp(0.0, 1.0);
     final px = ax + dx * t;
     final py = ay + dy * t;
-    final dist =
-        math.sqrt(px * px + py * py) * earthRadiusM * math.pi / 180.0;
+    final dist = math.sqrt(px * px + py * py) * earthRadiusM * math.pi / 180.0;
     return _Projection(dist, t);
   }
 
   static String safetyHexColor(int score) {
-    if (score >= 70) return '#9CCB26'; // bright lime-green (matches NwColors.accentDeep)
-    if (score >= 40) return '#F0AA3C'; // light warm orange (matches NwColors.warning)
-    return '#E85D4A'; // light coral-red (matches NwColors.danger)
+    if (score >= 70) return '#C6F36A';
+    if (score >= 45) return '#FFFFFF';
+    return '#858585';
   }
 
   /// Slices [coordinates] ([lng, lat] pairs) between [startM] and [endM]

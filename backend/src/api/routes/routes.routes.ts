@@ -8,8 +8,33 @@ import { getRouteDetail } from '../../repositories/routes.repo.js';
 import { getEnv } from '../../config/env.js';
 import { breakerStatus } from '../../integrations/valhalla.js';
 import { HttpError } from '../middleware/errors.js';
+import { z } from 'zod';
 
 export const routeRoutes = Router();
+
+const CompareTimesSchema = z.object({
+  journey: RecommendRequestSchema,
+  departureTimes: z.array(z.string().datetime({ offset: true }).refine(
+    (s) => Math.abs(Date.parse(s) - Date.now()) < 24 * 3600e3, 'departureTime ±24h',
+  )).min(2).max(3).refine(times => new Set(times.map(Date.parse)).size === times.length, 'Departure times must differ'),
+});
+
+routeRoutes.post('/compare-times', requireAuth, recommendRateLimit,
+  validate([{ schema: CompareTimesSchema, source: 'body' }]), asyncWrap(async (req, res) => {
+    const { journey, departureTimes } = req.body as z.infer<typeof CompareTimesSchema>;
+    const bbox = getEnv().serviceBbox;
+    for (const p of [journey.origin, journey.destination]) {
+      if (p.lat < bbox.s || p.lat > bbox.n || p.lng < bbox.w || p.lng > bbox.e)
+        throw new HttpError(422, 'OUT_OF_SERVICE_AREA', 'Points must be inside Bengaluru');
+    }
+    const user = (req as { user?: { sub: string } }).user?.sub ?? null;
+    const results = [];
+    // Sequential requests limit pressure on the routing and spatial services.
+    for (const departureTime of departureTimes) {
+      results.push(await recommend({ ...journey, departureTime }, user));
+    }
+    res.set('Cache-Control', 'no-store').json({ data: results });
+  }));
 
 /** POST /api/routes/recommend — the core endpoint (plan §11.2). */
 routeRoutes.post('/recommend', requireAuth, recommendRateLimit,

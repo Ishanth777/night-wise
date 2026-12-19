@@ -19,6 +19,7 @@ export interface LightObservation {
   provenance: Provenance;
   /** source_updated_at max age in days, null if unknown */
   maxAgeDays: number | null;
+  updatedAt?: string | null;
 }
 
 export interface ShopObservation {
@@ -38,6 +39,7 @@ export interface ShopsObservation {
   hoursKnownCount: number;
   unknownCount: number;
   nearestOpenM: number | null;
+  updatedAt?: string | null;
 }
 
 export interface ActivityObservation {
@@ -53,6 +55,9 @@ export interface ReportObservation {
   ageHours: number;
   /** geohash cell for sybil discounting */
   cell: string;
+  verified?: boolean;
+  conflicting?: boolean;
+  updatedAt?: string;
 }
 
 export interface EmergencyObservation {
@@ -107,9 +112,17 @@ export interface IndicatorOutput {
   /** engine-computed extras consumed by UI */
   details?: Record<string, unknown>;
   evidence?: Record<string, unknown>;
+  weight?: number;
+  contribution?: number;
+  confidenceContribution?: number;
+  source?: string;
+  updatedAt?: string | null;
+  evidenceStatus?: 'observed' | 'inferred' | 'stale' | 'conflicting' | 'missing' | 'not_applicable';
+  missingReason?: string;
 }
 
 export interface SegmentOutput {
+  evidenceCoverage?: number;
   id: string;
   index: number;
   startM: number;
@@ -117,6 +130,7 @@ export interface SegmentOutput {
   lengthM: number;
   score: number;
   confidence: number;
+  assessmentAvailable?: boolean;
   indicators: Partial<Record<IndicatorKey, IndicatorOutput>>;
   warnings: string[];
   trace: {
@@ -127,6 +141,7 @@ export interface SegmentOutput {
 }
 
 export interface RouteScoreOutput {
+  assessmentAvailable: boolean;
   baseScore: number;
   riskPenalty: number;
   darkPenalty: number;

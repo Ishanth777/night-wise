@@ -17,7 +17,7 @@ const CONF_HOURS_BY_PROV: Record<string, number> = {
  */
 export function normalizeShops(
   obs: ShopsObservation | null,
-  ctx: { corridor: number; saturation: { shopsK: number }; hour: number },
+  ctx: { corridor: number; saturation: { shopsK: number }; hour: number; at?: Date },
   openPrior: (cat: string, hour: number) => number,
 ): Normalized {
   if (!obs || obs.total === 0) {
@@ -41,8 +41,9 @@ export function normalizeShops(
       hoursConf = CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.6;
       openNow += 1;
     } else if (item.open === null) {
-      openVal = openPrior(item.category, ctx.hour);
-      hoursConf = (CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.6) * 0.8;
+      // Unknown hours cannot establish an open business.
+      openVal = 0;
+      hoursConf = 0;
     } else {
       openVal = 0; // provably closed at this time
       hoursConf = CONF_HOURS_BY_PROV[item.hoursProvenance] ?? 0.6;
@@ -52,16 +53,23 @@ export function normalizeShops(
     provWeightedConf += hoursConf * w;
   }
 
+  if (obs.hoursKnownCount === 0) return {
+    value: 0, conf: 0, status: 'unknown', basis: 'shop_hours_unknown',
+    details: { openCount: 0, unknownHours: obs.unknownCount, source: obs.source ?? 'osm' },
+  };
   const conf = provWeightSum > 0 ? clamp01(provWeightedConf / provWeightSum) : 0;
   const countConf = 1 - Math.exp(-obs.total / 6);
-  const confAdj = clamp01(conf * (0.4 + 0.6 * countConf));
+  const ageDays = obs.updatedAt && ctx.at
+    ? Math.max(0, (ctx.at.getTime() - Date.parse(obs.updatedAt)) / 86400e3) : 0;
+  const freshness = Math.exp(-Math.max(0, ageDays - SCORING.decline.freshness.shopsDays) / SCORING.decline.freshness.shopsDays);
+  const confAdj = clamp01(conf * (0.4 + 0.6 * countConf) * freshness);
 
   const value = Math.round(100 * (1 - Math.exp(-aRaw / ctx.saturation.shopsK)));
   const status = value >= 60 ? 'good' : value >= 25 ? 'moderate' : value > 0 ? 'poor' : 'unknown';
   return {
     value,
     conf: confAdj,
-    status: value === 0 && obs.total > 0 ? 'limited_data' : status,
+    status: value === 0 && obs.hoursKnownCount > 0 ? 'poor' : status,
     basis: obs.source === 'google' ? 'shop_hours_google' : `shop_hours_${obs.hoursKnownCount > 0 ? 'partial' : 'unknown'}`,
     details: {
       source: obs.source ?? 'osm',

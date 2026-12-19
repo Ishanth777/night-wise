@@ -22,14 +22,17 @@ export function aggregateRoute(
   const agg = SCORING.aggregate;
   const gamma = SCORING.modes[ctx.mode].gamma;
 
-  const totalLen = segments.reduce((s, x) => s + x.lengthM, 0) || 1;
+  // Unsupported stretches remain visible in the response but cannot act as
+  // confirmed high or low risk in the environmental aggregate.
+  const supported = segments.filter((s) => s.assessmentAvailable !== false);
+  const totalLen = supported.reduce((s, x) => s + x.lengthM, 0) || 1;
   const base = totalLen > 0
-    ? segments.reduce((s, x) => s + x.score * x.lengthM, 0) / totalLen
+    ? supported.reduce((s, x) => s + x.score * x.lengthM, 0) / totalLen
     : 0;
 
   // Worst-tail value: nearest-rank percentile of ascending scores at p = worstTailPercentile of "risk mass"
   // Interpretation consistent with plan §9.5: this is the 15th-percentile score (bad tail).
-  const sorted = [...segments].sort((a, b) => a.score - b.score);
+  const sorted = [...supported].sort((a, b) => a.score - b.score);
   let tail = sorted[0]?.score ?? base;
   const p = 1 - agg.worstTailPercentile; // 0.15
   if (sorted.length > 1) {
@@ -48,11 +51,11 @@ export function aggregateRoute(
   const darkPenalty = agg.darkMaxLengthPenalty * darkMax;
 
   let endpointPenalty = 0;
-  if (segments.length >= 2) {
-    const scores = segments.map((s) => s.score).sort((a, b) => a - b);
+  if (supported.length >= 2) {
+    const scores = supported.map((s) => s.score).sort((a, b) => a - b);
     const q1Idx = Math.max(0, Math.ceil(0.25 * scores.length) - 1);
     const q1 = scores[q1Idx];
-    const first = segments[0].score, last = segments[segments.length - 1].score;
+    const first = supported[0].score, last = supported[supported.length - 1].score;
     const weakEnd = (value: number) => value <= q1 && value <= base - agg.endpointMargin;
     if (weakEnd(first) || weakEnd(last)) endpointPenalty = agg.endpointPenalty;
   }

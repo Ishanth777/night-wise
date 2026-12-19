@@ -12,6 +12,9 @@ export interface ReportDto {
   note: string | null;
   status: string;
   createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  verificationStatus: string;
   /** coordinates fuzzed ±50 m at read time (plan §15.2) */
   confirmations?: number;
   denials?: number;
@@ -42,17 +45,19 @@ export async function createReport(
   const fpHash = fingerprint ? crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 32) : null;
   const res = await pool.query(
     `INSERT INTO safety_reports (user_id, reporter_fp, kind, severity, note, status, trust_score, geom, expires_score_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, ST_SetSRID(ST_MakePoint($8, $9), 4326), now() + interval '60 days')
-     RETURNING id, kind, severity, note, status, created_at,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, ST_SetSRID(ST_MakePoint($8, $9), 4326),
+       now() + CASE WHEN $3 IN ('streetlight_out','poor_lighting','road_obstruction','construction','unsafe_isolated','public_disturbance') THEN interval '24 hours' ELSE interval '60 days' END)
+     RETURNING id, kind, severity, note, status, created_at, updated_at, expires_score_at, verification_status,
                ST_Y(geom) AS lat, ST_X(geom) AS lng`,
     [userId, fpHash, input.kind, input.severity, input.note ?? null,
-     'published', userId ? 0.5 : 0.35, input.lng, input.lat],
+     'pending', userId ? 0.5 : 0.35, input.lng, input.lat],
   );
   const r = res.rows[0];
   return {
     id: r.id, kind: r.kind, severity: r.severity,
     lat: morphLat(r.lat), lng: morphLng(r.lng),
     note: r.note, status: r.status, createdAt: r.created_at,
+    updatedAt: r.updated_at, expiresAt: r.expires_score_at, verificationStatus: r.verification_status,
     duplicateHint: { nearbySameKind24h },
   };
 }
@@ -65,7 +70,7 @@ export async function nearbyReports(
   lat: number, lng: number, radiusM: number, viewerId?: string | null,
 ): Promise<ReportDto[]> {
   const res = await getPool().query(
-    `SELECT r.id, r.kind, r.severity, r.note, r.status, r.created_at,
+    `SELECT r.id, r.kind, r.severity, r.note, r.status, r.created_at, r.updated_at, r.expires_score_at, r.verification_status,
             ST_Y(r.geom) AS lat, ST_X(r.geom) AS lng,
             COALESCE(v.confirmations, 0) AS confirmations,
             COALESCE(v.denials, 0) AS denials,
@@ -79,7 +84,7 @@ export async function nearbyReports(
      ) v ON v.report_id = r.id
      LEFT JOIN safety_report_votes mine
        ON mine.report_id = r.id AND mine.user_id = $4
-     WHERE r.status = 'published'
+     WHERE r.status = 'published' AND r.expires_score_at > now()
        AND ST_DWithin(r.geom::geography, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, $3)
      ORDER BY r.created_at DESC LIMIT 50`,
     [lat, lng, radiusM, viewerId ?? null],
@@ -93,6 +98,7 @@ export async function nearbyReports(
     note: r.note as string | null,
     status: String(r.status),
     createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at), expiresAt: String(r.expires_score_at), verificationStatus: String(r.verification_status),
     confirmations: Number(r.confirmations ?? 0),
     denials: Number(r.denials ?? 0),
     myVote: r.my_vote == null ? null : (Number(r.my_vote) === 1 ? 'confirm' : 'deny'),
@@ -101,16 +107,16 @@ export async function nearbyReports(
 
 export async function listPending(limit: number): Promise<Array<Record<string, unknown>>> {
   const res = await getPool().query(
-    'SELECT id, kind, severity, note, status, created_at, ST_Y(geom) AS lat, ST_X(geom) AS lng FROM safety_reports WHERE status=\'pending\' ORDER BY created_at DESC LIMIT $1',
+    'SELECT id, kind, severity, note, status, created_at, updated_at, expires_score_at, verification_status, ST_Y(geom) AS lat, ST_X(geom) AS lng FROM safety_reports WHERE status=\'pending\' ORDER BY created_at DESC LIMIT $1',
     [limit],
   );
   return res.rows;
 }
 
-export async function moderate(id: number, decision: 'published' | 'rejected', note?: string): Promise<void> {
+export async function moderate(id: number, decision: 'published' | 'rejected', note?: string, verified = false): Promise<void> {
   await getPool().query(
-    "UPDATE safety_reports SET status = $2, note = COALESCE(NULLIF($3,''), note) WHERE id = $1",
-    [id, decision, note ?? null],
+    "UPDATE safety_reports SET status = $2, note = COALESCE(NULLIF($3,''), note), updated_at = now(), verification_status = CASE WHEN $2 = 'published' AND $4 THEN 'verified' ELSE 'unverified' END, verified_at = CASE WHEN $2 = 'published' AND $4 THEN now() ELSE NULL END WHERE id = $1",
+    [id, decision, note ?? null, verified],
   );
 }
 
