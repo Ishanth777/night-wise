@@ -190,6 +190,7 @@ class RouteSummary {
     required this.tradeOff,
     this.assessmentAvailable = true,
     this.preferenceRank,
+    this.scoreLow, this.scoreHigh, this.rankingDistinguishable,
   });
 
   final int distanceM;
@@ -200,6 +201,8 @@ class RouteSummary {
   final String tradeOff;
   final bool assessmentAvailable;
   final int? preferenceRank;
+  final int? scoreLow, scoreHigh;
+  final bool? rankingDistinguishable;
 
   String get durationText {
     final min = durationS ~/ 60;
@@ -225,6 +228,12 @@ class RouteSummary {
       );
 }
 
+class RouteManeuver {
+  const RouteManeuver(this.shapeIndex, this.instruction);
+  final int shapeIndex;
+  final String instruction;
+}
+
 class RouteOption {
   const RouteOption({
     required this.routeId,
@@ -237,6 +246,8 @@ class RouteOption {
     required this.streetlightProvenance,
     required this.dataNotes,
     this.explanation = const {},
+    this.maneuvers = const [],
+    this.accessibility = const {},
   });
 
   final String routeId;
@@ -251,6 +262,8 @@ class RouteOption {
   final String streetlightProvenance;
   final String dataNotes;
   final Map<String, dynamic> explanation;
+  final List<RouteManeuver> maneuvers;
+  final Map<String, dynamic> accessibility;
 
   String get labelTitle => switch (label) {
         'safest' => 'Safest',
@@ -293,6 +306,12 @@ class RouteOption {
       dataNotes: '${health['notes'] ?? ''}',
       explanation:
           (j['explanation'] as Map?)?.cast<String, dynamic>() ?? const {},
+      accessibility: (j['accessibility'] as Map?)?.cast<String, dynamic>() ?? const {},
+      maneuvers: [
+        for (final m in (j['maneuvers'] as List? ?? const []).whereType<Map>())
+          if (m['shapeIndex'] is num && m['instruction'] is String)
+            RouteManeuver((m['shapeIndex'] as num).toInt(), m['instruction'] as String),
+      ],
     );
   }
 }

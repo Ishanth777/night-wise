@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nightwise/core/api/api_client.dart';
@@ -119,6 +120,7 @@ Future<ProviderContainer> mountProfile(WidgetTester tester,
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test('logout clears local credentials even while server never responds',
       () async {
     final store = MemoryStore();

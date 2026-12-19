@@ -27,9 +27,22 @@ class LocationService {
         ? AndroidSettings(
             accuracy: LocationAccuracy.bestForNavigation,
             distanceFilter: 0,
-            intervalDuration: const Duration(seconds: 1))
-        : const LocationSettings(
-            accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 0);
+            intervalDuration: const Duration(seconds: 1),
+            foregroundNotificationConfig: const ForegroundNotificationConfig(
+              notificationTitle: 'NightWise navigation',
+              notificationText: 'Location is used while your trip is active.',
+              enableWakeLock: true,
+            ))
+        : !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+            ? AppleSettings(
+                accuracy: LocationAccuracy.bestForNavigation,
+                activityType: ActivityType.otherNavigation,
+                allowBackgroundLocationUpdates: true,
+                showBackgroundLocationIndicator: true,
+                pauseLocationUpdatesAutomatically: false,
+              )
+            : const LocationSettings(
+                accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 0);
     yield* Geolocator.getPositionStream(locationSettings: settings);
   }
 

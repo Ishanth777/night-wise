@@ -39,6 +39,7 @@ class NightMap extends StatefulWidget {
     this.routes = const [],
     this.highlightedRouteId,
     this.origin,
+    this.lightPoints = const [],
     this.destination,
     this.current,
     this.onTap,
@@ -51,6 +52,7 @@ class NightMap extends StatefulWidget {
   final List<RouteOption> routes;
   final String? highlightedRouteId;
   final LatLngPoint? origin;
+  final List<LatLngPoint> lightPoints;
   final LatLngPoint? destination;
   final LatLngPoint? current;
   final ValueChanged<LatLngPoint>? onTap;
@@ -160,6 +162,7 @@ class _WebNightMapState extends State<NightMap> {
       'zoom': widget.zoom,
       'selectedRouteId': widget.highlightedRouteId,
       'origin': widget.origin?.toJson(),
+      'lightPoints': widget.lightPoints.map((p)=>p.toJson()).toList(),
       'destination': widget.destination?.toJson(),
       'current': widget.current?.toJson(),
       'follow': widget.follow,

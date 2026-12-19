@@ -52,6 +52,13 @@ void main() {
     expect(nav.offRoute, isFalse);
   });
 
+  test('offline resume can match a fix partway along the route', () {
+    final nav = NavigationProgress(line, driving: false, allowInitialSnap: true);
+    fix(nav, 12.971, 77.6005, 0);
+    expect(nav.offRoute, isFalse);
+    expect(nav.travelledM, greaterThan(150));
+  });
+
   test('poor, stale, future and out-of-order GPS fixes cannot advance progress',
       () {
     final nav = NavigationProgress(line, driving: false);

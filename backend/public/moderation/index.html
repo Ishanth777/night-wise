@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NightWise report moderation</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./moderation.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>NightWise report moderation</h1>
+    <p>Review pending community reports using a moderator account.</p>
+    <form id="login">
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+    </form>
+    <section id="workspace" hidden>
+      <button id="refresh">Refresh reports</button>
+      <button id="logout">Sign out</button>
+      <div id="reports"></div>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

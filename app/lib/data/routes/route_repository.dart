@@ -1,4 +1,5 @@
 import '../../core/api/api_client.dart';
+import '../../core/errors/app_failure.dart';
 import '../../core/models/models.dart';
 
 /// A fully-specified recommendation query. Value equality lets Riverpod
@@ -12,12 +13,14 @@ class RecommendationRequest {
     this.vehicleType,
     this.safetyVsTime = 0.8,
     this.priorities,
+    this.avoidSteps = false,
   });
 
   final LatLngPoint origin;
   final LatLngPoint destination;
   final String mode;
   final String? vehicleType;
+  final bool avoidSteps;
   final DateTime departureTime;
   final double safetyVsTime;
   final Map<String, double>? priorities;
@@ -26,6 +29,7 @@ class RecommendationRequest {
         'origin': origin.toJson(),
         'destination': destination.toJson(),
         'mode': mode,
+        if (mode == 'walk') 'avoidSteps': avoidSteps,
         if (mode == 'vehicle') 'vehicleType': vehicleType ?? 'car',
         'departureTime': isoWithOffset(departureTime),
         'userPrefs': {
@@ -43,6 +47,7 @@ class RecommendationRequest {
       other.destination.lng == destination.lng &&
       other.mode == mode &&
       other.vehicleType == vehicleType &&
+      other.avoidSteps == avoidSteps &&
       other.departureTime == departureTime &&
       other.safetyVsTime == safetyVsTime &&
       identical(other.priorities, priorities);
@@ -55,6 +60,7 @@ class RecommendationRequest {
         destination.lng,
         mode,
         vehicleType,
+        avoidSteps,
         departureTime,
         safetyVsTime,
         priorities,
@@ -85,6 +91,12 @@ class RouteRepository {
 
   Future<List<Recommendation>> compareTimes(
       RecommendationRequest request, List<DateTime> times) async {
+    final health = await _api.get('/health');
+    if (health is! Map || health['capabilities'] is! List ||
+        !(health['capabilities'] as List).contains('compare-times')) {
+      throw AppFailure(FailureKind.server,
+          'This NightWise server needs an update to compare departures.');
+    }
     final data = await _api.post('/routes/compare-times',
         receiveTimeout: const Duration(minutes: 3),
         data: {

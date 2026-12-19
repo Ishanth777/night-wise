@@ -62,7 +62,7 @@ Map<String, RouteRole> classifyRoutes(List<RouteOption> routes) {
     for (final r in routes)
       r.routeId: RouteRole(
         isFastest: r.routeId == fastest.routeId,
-        isSafest: r.routeId == safest.routeId,
+        isSafest: r.routeId == safest.routeId && r.summary.assessmentAvailable && r.summary.rankingDistinguishable != false,
       ),
   };
 }

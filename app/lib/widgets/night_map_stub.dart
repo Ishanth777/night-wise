@@ -18,6 +18,7 @@ class NightMap extends StatelessWidget {
     this.routes = const [],
     this.highlightedRouteId,
     this.origin,
+    this.lightPoints = const [],
     this.destination,
     this.current,
     this.onTap,
@@ -30,6 +31,7 @@ class NightMap extends StatelessWidget {
   final List<RouteOption> routes;
   final String? highlightedRouteId;
   final LatLngPoint? origin;
+  final List<LatLngPoint> lightPoints;
   final LatLngPoint? destination;
   final LatLngPoint? current;
   final ValueChanged<LatLngPoint>? onTap;

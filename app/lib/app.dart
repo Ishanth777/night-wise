@@ -15,14 +15,6 @@ class NightWiseApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: NwTheme.dark(),
       routerConfig: router,
-      builder: (context, child) {
-        if (child == null) return const SizedBox.shrink();
-        return MediaQuery.withClampedTextScaling(
-          minScaleFactor: 0.9,
-          maxScaleFactor: 1.3,
-          child: child,
-        );
-      },
     );
   }
 }

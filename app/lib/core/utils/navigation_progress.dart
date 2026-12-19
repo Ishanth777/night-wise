@@ -6,7 +6,7 @@ import 'geo.dart';
 /// Projects good GPS fixes onto the route in travel order. Keeping progress
 /// monotonic prevents GPS jitter from redrawing a road already travelled.
 class NavigationProgress {
-  NavigationProgress(this.coordinates, {required this.driving}) {
+  NavigationProgress(this.coordinates, {required this.driving, this.allowInitialSnap = false}) {
     for (var i = 1; i < coordinates.length; i++) {
       _lengths.add(Geo.distanceM(coordinates[i - 1][1], coordinates[i - 1][0],
           coordinates[i][1], coordinates[i][0]));
@@ -16,6 +16,7 @@ class NavigationProgress {
 
   final List<List<double>> coordinates;
   final bool driving;
+  final bool allowInitialSnap;
   final List<double> _lengths = [];
   late final double totalM;
   double travelledM = 0;
@@ -103,7 +104,8 @@ class NavigationProgress {
           math.pi /
           180;
       if (along >= travelledM - 20 &&
-          along <= travelledM + maxAdvance &&
+          ((allowInitialSnap && _lastProgressTimestamp == null) ||
+              along <= travelledM + maxAdvance) &&
           distance < bestDistance) {
         bestDistance = distance;
         bestTravelled = along;

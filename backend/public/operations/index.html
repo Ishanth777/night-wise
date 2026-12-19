@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NightWise operations</title><link rel="stylesheet" href="style.css"><script defer src="ops.js"></script></head><body><main>
+<h1>NightWise operations</h1><p>Data quality, city report areas and field validation</p>
+<form id="login"><label>Email <input id="email" type="email" required autocomplete="username"></label><label>Password <input id="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form>
+<p id="status" role="status"></p><section id="dashboard" hidden>
+<button id="refresh">Refresh data</button> <button id="logout">Sign out</button>
+<h2>Coverage and quality</h2><div id="quality"></div><h2>Published report areas, last 30 days</h2><p>Rounded areas with at least three reports. Counts describe reporting activity.</p><div id="areas"></div>
+<h2>Reviewed journey feedback</h2><div id="feedback"></div><h2>Field lighting audit</h2>
+<form id="audit"><label>Latitude <input id="lat" type="number" step="any" min="-90" max="90" required></label>
+<label>Longitude <input id="lng" type="number" step="any" min="-180" max="180" required></label>
+<label>Observed at <input id="observed" type="datetime-local" required></label>
+<label>Condition <select id="condition"><option value="working">Working</option><option value="out">Out</option></select></label>
+<label>Independent evidence <textarea id="evidence" minlength="10" maxlength="500" required></textarea></label>
+<button>Record verified observation</button></form>
+<h2>Pending journey feedback</h2><div id="pending"></div></section></main></body></html>

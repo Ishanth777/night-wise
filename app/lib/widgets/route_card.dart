@@ -78,6 +78,14 @@ class RouteCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (summary.scoreLow != null && summary.assessmentAvailable) ...[
+                  Text('Evidence sensitivity: ${summary.scoreLow}–${summary.scoreHigh} / 100',
+                    style: const TextStyle(color: NwColors.textMuted, fontSize: 12)),
+                  if (summary.rankingDistinguishable == false)
+                    const Text('Available evidence does not clearly separate these routes.',
+                      style: TextStyle(color: NwColors.textMuted, fontSize: 12)),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

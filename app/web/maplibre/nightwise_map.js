@@ -282,6 +282,14 @@
     if (base) base.setData({ type: 'FeatureCollection', features: baseFeatures });
     if (selected) selected.setData({ type: 'FeatureCollection', features: selectedFeatures });
 
+    const lightData = {type:'FeatureCollection', features:(state.lightPoints || []).map(p => ({
+      type:'Feature', properties:{}, geometry:{type:'Point',coordinates:[p.lng,p.lat]}
+    }))};
+    if (!map.getSource('nw-light-points') && lightData.features.length) {
+      map.addSource('nw-light-points',{type:'geojson',data:lightData});
+      map.addLayer({id:'nw-light-layer',type:'circle',source:'nw-light-points',
+        paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#111111','circle-stroke-width':2}});
+    } else if (map.getSource('nw-light-points')) map.getSource('nw-light-points').setData(lightData);
     ensureMarkers(record, state);
 
     if (state.follow && state.current) {

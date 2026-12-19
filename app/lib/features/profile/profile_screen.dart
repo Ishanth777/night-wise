@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/config.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/models/models.dart';
+import '../../data/offline/offline_trip_store.dart';
 import '../../core/theme/theme.dart';
 import '../../providers/app_providers.dart';
 import '../../widgets/nw_kit.dart';
@@ -71,6 +74,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               subtitle: 'Confirm or deny reports near your start point',
               onTap: () => context.push('/community'),
             ),
+            if (session?.role == 'admin' || session?.role == 'moderator')
+              _Tile(icon: Icons.analytics_outlined, title: 'City analytics & data quality',
+                subtitle: 'Open the operations dashboard',
+                onTap: () async {
+                  final uri = Uri.parse(AppConfig.apiBaseUrl).replace(path:'/operations/', query:null, fragment:null);
+                  if (!await launchUrl(uri, mode:LaunchMode.externalApplication) && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open dashboard.')));
+                  }
+                }),
+            _Tile(icon: Icons.lightbulb_outline, title:'Streetlight map',
+              subtitle:'Explore inventory and recent field observations', onTap:()=>context.push('/lighting')),
             _Tile(
               icon: Icons.dataset_outlined,
               title: 'Data sources & scoring',
@@ -96,6 +110,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _SectionCard(
           title: 'Account',
           children: [
+            _Tile(
+              icon: Icons.download_for_offline_outlined,
+              title: 'Offline trip',
+              subtitle: 'Resume or remove your locally saved trip',
+              onTap: _offlineTrip,
+            ),
             _Tile(
               icon: Icons.description_outlined,
               title: 'Open-source licences',
@@ -327,6 +347,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _offlineTrip() async {
+    final user = ref.read(authControllerProvider).valueOrNull?.userId;
+    if (user == null) return;
+    try {
+      final trip = await const OfflineTripStore().load(user);
+      if (!mounted) return;
+      if (trip == null) {
+        _snack('No offline trip. Save one from navigation options.');
+        return;
+      }
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Offline trip'),
+          content: const Text('Directions are saved for up to 24 hours. Conditions and activity scores are unavailable offline.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, 'delete'), child: const Text('Remove')),
+            TextButton(onPressed: () => Navigator.pop(context, 'resume'), child: const Text('Resume')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (action == 'delete') {
+        await const OfflineTripStore().delete(user);
+        if (mounted) _snack('Offline trip removed.');
+      } else if (action == 'resume') {
+        context.push('/navigation', extra: trip);
+      }
+    } catch (_) {
+      if (mounted) _snack('Could not read the offline trip.');
+    }
   }
 
   Future<void> _signOut() async {

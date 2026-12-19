@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -63,6 +64,22 @@ class EmergencyScreen extends ConsumerWidget {
                         Text('Get help, right now', style: NwText.h1),
                         const SizedBox(height: 16),
                         _HeroCard(onCall: (number) => _call(context, number)),
+                        OutlinedButton.icon(icon:const Icon(Icons.location_on_outlined),
+                          label:const Text('Copy current location for a trusted contact'),
+                          onPressed:() async {
+                            final point=await ref.read(locationServiceProvider).current();
+                            if (!context.mounted) return;
+                            if (point == null) { _snack(context,'Location unavailable. Check permission.'); return; }
+                            final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+                              title:const Text('Copy location?'),
+                              content:Text('Approximate coordinates: ${point.lat}, ${point.lng}. Share only with someone you trust.'),
+                              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
+                                TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Copy'))]));
+                            if (ok == true && context.mounted) {
+                              await Clipboard.setData(ClipboardData(text:'https://www.openstreetmap.org/?mlat=${point.lat}&mlon=${point.lng}'));
+                              if (context.mounted) _snack(context,'Location copied. Send it to your trusted contact.');
+                            }
+                          }),
                         const SizedBox(height: 24),
                         Row(
                           children: [

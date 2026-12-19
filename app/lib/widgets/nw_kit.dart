@@ -83,8 +83,9 @@ class NwIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = dark ? NwColors.onDark : NwColors.ink;
     final bg = filledColor ?? (dark ? NwColors.ink : NwColors.panel);
+      final fg = ThemeData.estimateBrightnessForColor(bg) == Brightness.light
+          ? Colors.black : Colors.white;
     final child = Material(
       color: bg,
       shape: RoundedRectangleBorder(
@@ -98,8 +99,8 @@ class NwIconButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.38),
         onTap: busy ? null : onPressed,
         child: SizedBox(
-          width: size,
-          height: size,
+            width: size < 48 ? 48 : size,
+            height: size < 48 ? 48 : size,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -120,8 +121,12 @@ class NwIconButton extends StatelessWidget {
         ),
       ),
     );
-    if (tooltip == null) return child;
-    return Tooltip(message: tooltip!, child: child);
+      final target = ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      );
+      if (tooltip == null) return target;
+      return Tooltip(message: tooltip!, child: target);
   }
 }
 

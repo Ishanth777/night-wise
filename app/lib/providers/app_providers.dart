@@ -7,6 +7,7 @@ import '../core/models/models.dart';
 import '../data/auth/auth_repository.dart';
 import '../data/emergency/emergency_repository.dart';
 import '../data/location/location_service.dart';
+import '../data/offline/offline_trip_store.dart';
 import '../data/profile/profile_repository.dart';
 import '../data/reports/reports_repository.dart';
 import '../data/routes/route_repository.dart';
@@ -59,7 +60,7 @@ class AuthController extends StateNotifier<AsyncValue<Session?>> {
 
   Future<void> restore() async {
     final session = await _repository.restore();
-    state = AsyncData(session);
+    if (mounted) state = AsyncData(session);
   }
 
   Future<bool> login({required String email, required String password}) async {
@@ -95,13 +96,21 @@ class AuthController extends StateNotifier<AsyncValue<Session?>> {
   }
 
   Future<void> logout() async {
+    final user = state.valueOrNull?.userId;
     await _repository.logout();
+    if (user != null) {
+      try { await const OfflineTripStore().delete(user); } catch (_) { /* sign-out must complete */ }
+    }
     state = const AsyncData(null);
     onSignedOut?.call();
   }
 
   Future<void> deleteAccount() async {
+    final user = state.valueOrNull?.userId;
     await _repository.deleteAccount();
+    if (user != null) {
+      try { await const OfflineTripStore().delete(user); } catch (_) { /* account deletion must complete */ }
+    }
     state = const AsyncData(null);
     onSignedOut?.call();
   }

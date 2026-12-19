@@ -118,18 +118,34 @@ async function lightsQuery(client: PoolClient, req: CorridorRequest): Promise<Li
           EXISTS (
             SELECT 1 FROM streetlight_coverage c
             WHERE c.geom && p.point_geom AND ST_Intersects(c.geom, p.point_geom)
+          ) OR EXISTS (
+            SELECT 1 FROM lighting_audits a
+            WHERE a.observed_at > now() - interval '180 days'
+              AND ST_DWithin(a.geom::geography, p.point_geom::geography, 15)
           ) AS in_coverage
         FROM sample_points p
       ), measured_samples AS (
         SELECT c.i, c.sample_idx, c.in_coverage, nearest.distance_m
         FROM coverage_samples c
         LEFT JOIN LATERAL (
-          SELECT ST_Distance(l.geom::geography, c.point_geom::geography) AS distance_m
-          FROM streetlights l
-          WHERE c.in_coverage
-            AND ST_DWithin(l.geom::geography, c.point_geom::geography, $1)
-          ORDER BY l.geom::geography <-> c.point_geom::geography
-          LIMIT 1
+          SELECT distance_m FROM (
+            SELECT ST_Distance(l.geom::geography, c.point_geom::geography) AS distance_m
+            FROM streetlights l
+            WHERE c.in_coverage
+              AND ST_DWithin(l.geom::geography, c.point_geom::geography, $1)
+              AND COALESCE((SELECT a.condition FROM lighting_audits a
+                WHERE a.observed_at > now() - interval '180 days'
+                  AND ST_DWithin(a.geom::geography, l.geom::geography, 10)
+                ORDER BY a.observed_at DESC, a.id DESC LIMIT 1), 'working') <> 'out'
+            UNION ALL
+            SELECT ST_Distance(a.geom::geography, c.point_geom::geography)
+            FROM lighting_audits a
+            WHERE a.condition='working' AND a.observed_at > now() - interval '180 days'
+              AND ST_DWithin(a.geom::geography, c.point_geom::geography, 15)
+              AND NOT EXISTS (SELECT 1 FROM lighting_audits newer
+                WHERE ST_DWithin(newer.geom::geography, a.geom::geography, 10)
+                  AND (newer.observed_at, newer.id) > (a.observed_at, a.id))
+          ) distances ORDER BY distance_m LIMIT 1
         ) nearest ON TRUE
       ), sample_rollup AS (
         SELECT i, json_agg(json_build_object(

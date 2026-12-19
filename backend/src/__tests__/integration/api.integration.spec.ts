@@ -150,6 +150,10 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
     const data = res.body.data;
     expect(data.mode).toBe('walk');
     expect(data.routes.length).toBeGreaterThanOrEqual(1);
+    expect(data.routes[0].accessibility?.total).toBeGreaterThan(0);
+    expect(data.routes[0].accessibility.wheelchairYes).toBeGreaterThanOrEqual(0);
+    expect(data.routes[0].accessibility.wheelchairUnknown).toBeGreaterThanOrEqual(0);
+    expect(data.routes[0].summary.uncertainty.low).toBeLessThanOrEqual(data.routes[0].summary.uncertainty.high);
     expect(data.disclaimer).toMatch(/estimates.*not safety ratings|estimates, not safety ratings/i);
     expect(['HIT', 'MISS']).toContain(data.meta.cache);
 
@@ -442,6 +446,44 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
       .expect(204);
   });
 
+  it('expires and revokes a private journey link', async () => {
+    const auth = 'Bearer ' + session.accessToken;
+    const created = await request(app).post('/api/shares').set('Authorization',auth)
+      .send({minutes:30,checkinMinutes:15,point:MG_ROAD}).expect(201);
+    const {id,token} = created.body.data;
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
+    const view = await request(app).post('/api/shares/view').send({token}).expect(200);
+    expect(view.body.data.lat).toBe(MG_ROAD.lat);
+    expect(view.body.data.contact_email).toBeUndefined();
+    await request(app).patch('/api/shares/'+id).set('Authorization',auth)
+      .send({point:CUBBON_PARK,checkin:true}).expect(200);
+    await request(app).delete('/api/shares/'+id).set('Authorization',auth).expect(204);
+    await request(app).post('/api/shares/view').send({token}).expect(404);
+  });
+  it('protects operations and returns nearby lighting records', async () => {
+    const auth = 'Bearer ' + session.accessToken;
+    await request(app).get('/api/operations/quality').set('Authorization',auth).expect(403);
+    await request(app).get('/api/lighting/nearby').query({...MG_ROAD,radiusM:1000})
+      .set('Authorization',auth).expect(200);
+  });
+
+  it('reviews a field audit and reads aggregate quality as a temporary admin', async () => {
+    const db = pool!();
+    let auditId: string | null = null;
+    await db.query("UPDATE users SET role='admin' WHERE email=$1",[email]);
+    try {
+      const login = await request(app).post('/api/auth/login').send({email,password}).expect(200);
+      const auth = 'Bearer ' + login.body.data.accessToken;
+      const audit = await request(app).post('/api/operations/lighting-audits').set('Authorization',auth)
+        .send({...MG_ROAD,condition:'out',observedAt:new Date().toISOString(),evidence:'Automated integration test fixture'}).expect(201);
+      auditId = audit.body.data.id;
+      const quality = await request(app).get('/api/operations/quality').set('Authorization',auth).expect(200);
+      expect(quality.body.data.shops.total).toBeGreaterThan(0);
+    } finally {
+      if (auditId) await db.query('DELETE FROM lighting_audits WHERE id=$1',[auditId]);
+      await db.query("UPDATE users SET role='user' WHERE email=$1",[email]);
+    }
+  });
   it('rotates refresh tokens and revokes the account', async () => {
     const refreshed = await request(app)
       .post('/api/auth/refresh')
@@ -475,4 +517,5 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
 
     session = { ...session, accessToken: '', refreshToken: '' };
   });
+
 });

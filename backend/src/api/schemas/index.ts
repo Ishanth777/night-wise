@@ -17,6 +17,7 @@ export const RecommendRequestSchema = z.object({
   destination: z.object({ lat: LatSchema, lng: LngSchema }),
   mode: ModeSchema,
   vehicleType: z.enum(['car', 'two_wheeler']).nullable().optional(),
+  avoidSteps: z.boolean().optional(),
   /** required: scoring is time-of-day (plan FR-105) — ISO 8601 with offset, within ±24h */
   departureTime: z
     .string()

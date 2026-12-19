@@ -11,11 +11,13 @@ export interface ValhallaRouteCandidate {
   geometry: number[][]; // [[lng, lat], ...] GeoJSON order
   lengthKm: number;
   durationS: number;
+  maneuvers?: Array<{ shapeIndex: number; instruction: string }>;
 }
 
 interface ValhallaTrip {
   summary?: { length: number; time: number };
-  legs?: Array<{ shape?: string; summary?: { length: number; time: number } }>;
+  legs?: Array<{ shape?: string; summary?: { length: number; time: number };
+    maneuvers?: Array<{ begin_shape_index: number; verbal_pre_transition_instruction?: string; instruction?: string }> }>;
 }
 
 interface ValhallaRaw {
@@ -50,7 +52,7 @@ const breakerSingleton = (() => {
 export async function getValhallaAlternates(
   from: ValhallaLocation,
   to: ValhallaLocation,
-  opts: { mode: 'walk' | 'vehicle'; vehicleType?: 'car' | 'two_wheeler' | null; time?: Date },
+  opts: { mode: 'walk' | 'vehicle'; vehicleType?: 'car' | 'two_wheeler' | null; time?: Date; avoidSteps?: boolean },
 ): Promise<ValhallaRouteCandidate[]> {
   // vehicleType: plan maps two-wheeler to bicycle-ish motorbike costing; MVP: auto for both
   const costing = opts.mode === 'walk'
@@ -65,7 +67,7 @@ export async function getValhallaAlternates(
     costing_options: {
       [costing]: {
         // prefer well-lit/arterial corridors at night for pedestrians (plan §10.3)
-        ...(opts.mode === 'walk' ? { use_lit: 0.6, walking_speed: 4.8 } : {}),
+        ...(opts.mode === 'walk' ? { use_lit: 0.6, walking_speed: 4.8, ...(opts.avoidSteps ? { step_penalty: 600 } : {}) } : {}),
         ...(opts.time ? { } : {}),
       },
     },
@@ -78,8 +80,24 @@ export async function getValhallaAlternates(
       geometry: tripGeometry(t),
       lengthKm: Number(t.summary?.length ?? 0),
       durationS: Number(t.summary?.time ?? 0),
+      maneuvers: tripManeuvers(t),
     }))
     .filter((c) => c.geometry.length >= 2);
+}
+
+function tripManeuvers(trip: ValhallaTrip): NonNullable<ValhallaRouteCandidate['maneuvers']> {
+  const result: NonNullable<ValhallaRouteCandidate['maneuvers']> = [];
+  let offset = 0;
+  for (const leg of trip.legs ?? []) {
+    for (const m of leg.maneuvers ?? []) {
+      const instruction = m.verbal_pre_transition_instruction || m.instruction;
+      if (instruction && Number.isInteger(m.begin_shape_index)) {
+        result.push({ shapeIndex: offset + m.begin_shape_index, instruction });
+      }
+    }
+    if (leg.shape) offset += Math.max(0, decodePolyline(leg.shape).length - 1);
+  }
+  return result;
 }
 
 /** Concatenate per-leg encoded shapes into one GeoJSON [lng,lat] polyline. */

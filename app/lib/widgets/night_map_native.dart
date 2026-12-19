@@ -22,6 +22,7 @@ class NightMap extends StatefulWidget {
     this.routes = const [],
     this.highlightedRouteId,
     this.origin,
+    this.lightPoints = const [],
     this.destination,
     this.current,
     this.onTap,
@@ -34,6 +35,7 @@ class NightMap extends StatefulWidget {
   final List<RouteOption> routes;
   final String? highlightedRouteId;
   final LatLngPoint? origin;
+  final List<LatLngPoint> lightPoints;
   final LatLngPoint? destination;
   final LatLngPoint? current;
   final ValueChanged<LatLngPoint>? onTap;
@@ -54,6 +56,7 @@ class NightMapState extends State<NightMap> {
   bool _paintAgain = false;
   Offset? _pointerStart;
   bool _navigationReady = false;
+  bool _lightLayerReady = false;
 
   Future<void> _followCamera() async {
     final controller = _controller;
@@ -244,6 +247,19 @@ class NightMapState extends State<NightMap> {
           'nw-remaining-route', _remainingRouteData);
       await controller.setGeoJsonSource('nw-gps', _puckData);
       return;
+    }
+    final lights = <String,dynamic>{'type':'FeatureCollection', 'features': [
+      for (final p in widget.lightPoints) {'type':'Feature', 'properties':<String,dynamic>{},
+        'geometry':{'type':'Point','coordinates':[p.lng,p.lat]}}
+    ]};
+    if (!_lightLayerReady && widget.lightPoints.isNotEmpty) {
+      await controller.addGeoJsonSource('nw-light-points', lights);
+      await controller.addCircleLayer('nw-light-points','nw-light-layer',
+        const CircleLayerProperties(circleRadius:5, circleColor:'#FFFFFF',
+          circleStrokeColor:'#111111', circleStrokeWidth:2), enableInteraction:false);
+      _lightLayerReady = true;
+    } else if (_lightLayerReady) {
+      await controller.setGeoJsonSource('nw-light-points', lights);
     }
     await controller.clearLines();
     await controller.clearCircles();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/models/models.dart';
 import '../../core/theme/theme.dart';
@@ -8,6 +9,11 @@ import '../../core/utils/warnings.dart';
 import '../../widgets/indicator_bar.dart';
 import '../../widgets/nw_kit.dart';
 import '../../widgets/score_badge.dart';
+
+String evidenceDate(dynamic value) {
+  final date = value is String ? DateTime.tryParse(value) : null;
+  return date == null ? 'Source date unknown' : DateFormat.yMMMd().format(date.toLocal());
+}
 
 class SafetyDetailsScreen extends ConsumerWidget {
   const SafetyDetailsScreen({super.key, required this.route});
@@ -76,6 +82,24 @@ class SafetyDetailsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 18),
                       _ScoreHero(route: route),
+                      if (route.summary.scoreLow != null) NwCard(child: Text(
+                        'Evidence sensitivity: ${route.summary.scoreLow}–${route.summary.scoreHigh} points. '
+                        'This is a heuristic range for missing evidence, not a statistical confidence interval.',
+                        style: NwText.bodyMuted)),
+                      if (route.accessibility.isNotEmpty) NwCard(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('Pedestrian accessibility', style: NwText.h2),
+                          Text('Mapped samples: ${route.accessibility['total']}; steps: ${route.accessibility['steps']}; '
+                            'sidewalk: ${route.accessibility['sidewalk']}; wheelchair yes: ${route.accessibility['wheelchairYes']}; '
+                            'unknown: ${route.accessibility['wheelchairUnknown']}.', style: NwText.bodyMuted),
+                          const Text('Mapped tags do not guarantee accessible passage.', style: NwText.small),
+                        ])),
+                      if (route.explanation['evidenceCoverage'] is Map)
+                        NwCard(child: ExpansionTile(title:const Text('Evidence coverage'), children:[
+                          for (final e in (route.explanation['evidenceCoverage'] as Map).entries)
+                            ListTile(title:Text('${e.key}'), subtitle:Text(
+                              (e.value as Map).entries.map((v) => '${v.key}: ${((v.value as num)*100).round()}%').join(' · '))),
+                        ])),
                       if (route.explanation.isNotEmpty)
                         NwCard(
                           child: ExpansionTile(
@@ -225,7 +249,7 @@ class SafetyDetailsScreen extends ConsumerWidget {
                                   padding: const EdgeInsets.only(bottom: 12),
                                   child: Text(
                                       'Source  ${i.details['source'] ?? i.basis}\n'
-                                      'Updated  ${i.details['updatedAt'] ?? 'Unknown'}\n'
+                                      'Source updated  ${evidenceDate(i.details['updatedAt'])}\n'
                                       'Coverage  ${(((i.details['coverage'] as num?)?.toDouble() ?? 0) * 100).round()}%\n'
                                       'Score contribution  ${i.details['contribution'] ?? 'Unknown'}\n'
                                       'Confidence contribution  ${i.details['confidenceContribution'] ?? 'Unknown'}'

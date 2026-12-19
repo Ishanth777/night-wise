@@ -312,6 +312,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       departureTime: normalized,
       safetyVsTime: ref.read(safetySliderProvider),
       priorities: ref.read(routePrioritiesProvider),
+      avoidSteps: ref.read(profileProvider).valueOrNull?.settings.avoidSteps ?? false,
     );
     ref.invalidate(recommendationProvider);
     setState(() {

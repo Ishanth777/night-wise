@@ -9,6 +9,7 @@ import 'features/auth/auth_screen.dart';
 import 'features/community/community_reports_screen.dart';
 import 'features/emergency/emergency_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/lighting/lighting_screen.dart';
 import 'features/journey/journey_complete_screen.dart';
 import 'features/navigation/navigation_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
@@ -137,6 +138,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ReportScreen(point: extra is LatLngPoint ? extra : null),
           );
         },
+      ),
+      GoRoute(
+        path: '/lighting',
+        pageBuilder: (context, state) => _fadeSlidePage(state, const LightingScreen()),
       ),
       GoRoute(
         path: '/profile',

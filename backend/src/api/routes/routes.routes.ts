@@ -3,7 +3,7 @@ import { validate, asyncWrap } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
 import { RecommendRequestSchema, RouteIdSchema } from '../schemas/index.js';
 import { recommendRateLimit } from '../middleware/ratelimit.js';
-import { recommend } from '../../services/ranking.service.js';
+import { recommend, loadRouteCandidates } from '../../services/ranking.service.js';
 import { getRouteDetail } from '../../repositories/routes.repo.js';
 import { getEnv } from '../../config/env.js';
 import { breakerStatus } from '../../integrations/valhalla.js';
@@ -29,9 +29,11 @@ routeRoutes.post('/compare-times', requireAuth, recommendRateLimit,
     }
     const user = (req as { user?: { sub: string } }).user?.sub ?? null;
     const results = [];
-    // Sequential requests limit pressure on the routing and spatial services.
+    // Valhalla currently generates time-independent geometry. Reuse it while
+    // recalculating traffic and evidence for each departure independently.
+    const candidates = await loadRouteCandidates(journey);
     for (const departureTime of departureTimes) {
-      results.push(await recommend({ ...journey, departureTime }, user));
+      results.push(await recommend({ ...journey, departureTime }, user, candidates));
     }
     res.set('Cache-Control', 'no-store').json({ data: results });
   }));

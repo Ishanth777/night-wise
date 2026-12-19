@@ -161,8 +161,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Future<void> _enterCoordinates() async {
-    final lat = TextEditingController();
-    final lng = TextEditingController();
+    String lat = '';
+    String lng = '';
     final formKey = GlobalKey<FormState>();
     final done = await showDialog<bool>(
       context: context,
@@ -174,7 +174,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: lat,
+                onChanged: (value) => lat = value,
                 keyboardType: const TextInputType.numberWithOptions(
                   signed: true,
                   decimal: true,
@@ -194,7 +194,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
               const SizedBox(height: 10),
               TextFormField(
-                controller: lng,
+                onChanged: (value) => lng = value,
                 keyboardType: const TextInputType.numberWithOptions(
                   signed: true,
                   decimal: true,
@@ -231,10 +231,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ],
       ),
     );
-    final latValue = double.tryParse(lat.text.trim());
-    final lngValue = double.tryParse(lng.text.trim());
-    lat.dispose();
-    lng.dispose();
+    final latValue = double.tryParse(lat.trim());
+    final lngValue = double.tryParse(lng.trim());
     if (done != true || !mounted) return;
     if (latValue == null || lngValue == null) {
       _showSnack('Enter valid decimal coordinates.');

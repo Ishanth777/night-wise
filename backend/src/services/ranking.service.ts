@@ -19,6 +19,8 @@ import type { RecommendRequest } from '../api/schemas/index.js';
 import { getEnv } from '../config/env.js';
 import { GooglePlacesSession } from '../integrations/google-places.js';
 import { haversineM } from '../lib/geo.js';
+import { sensitivityBand, routeOverlap, distinguishable } from './route-evidence.js';
+import { accessibilityEvidence } from './accessibility-evidence.js';
 
 const DISCLAIMER =
   'Night activity points summarize mapped activity and support signals. They are estimates, not safety ratings or guarantees of personal safety.';
@@ -42,8 +44,12 @@ export interface RouteOptionDto {
     assessmentAvailable?: boolean;
     preferenceRank?: number;
     preferenceUtility?: number;
+    uncertainty?: ReturnType<typeof sensitivityBand>;
+    rankingDistinguishable?: boolean;
   };
   geometry: { type: 'LineString'; coordinates: number[][] };
+  maneuvers?: ValhallaRouteCandidate['maneuvers'];
+  accessibility?: Awaited<ReturnType<typeof accessibilityEvidence>>;
   indicators: Record<string, unknown>;
   segments: Array<Record<string, unknown>>;
   warnings: string[];
@@ -61,7 +67,21 @@ export interface RecommendationPayload {
   meta: { took: number; cache: 'HIT' | 'MISS'; version: string };
 }
 
-export async function recommend(req: RecommendRequest, userId: string | null = null): Promise<RecommendationPayload> {
+export function loadRouteCandidates(req: RecommendRequest): Promise<ValhallaRouteCandidate[]> {
+  return getValhallaAlternates(
+    { lat: req.origin.lat, lon: req.origin.lng },
+    { lat: req.destination.lat, lon: req.destination.lng },
+    { mode: req.mode, vehicleType: req.vehicleType, time: new Date(req.departureTime), avoidSteps: req.avoidSteps },
+  );
+}
+
+// The factor is a maximum total duration multiplier.
+export function withinDetourBudget(duration: number, fastest: number, maxExtraMin: number, maxFactor: number): boolean {
+  return duration <= Math.min(fastest + maxExtraMin * 60, fastest * maxFactor);
+}
+
+export async function recommend(req: RecommendRequest, userId: string | null = null,
+  sharedCandidates?: ValhallaRouteCandidate[]): Promise<RecommendationPayload> {
   const t0 = Date.now();
   const at = new Date(req.departureTime); // zod returns string; scoring uses Date
   const cacheKey = recCacheKey(req, at);
@@ -74,14 +94,14 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   if (cachedRaw) {
     const payload = JSON.parse(cachedRaw) as RecommendationPayload;
     payload.meta = { ...payload.meta, cache: 'HIT' };
+    payload.computedFor = at.toISOString();
     return payload;
   }
 
-  const candidates = await getValhallaAlternates(
-    { lat: req.origin.lat, lon: req.origin.lng },
-    { lat: req.destination.lat, lon: req.destination.lng },
-    { mode: req.mode, vehicleType: req.vehicleType, time: at },
-  );
+  // Traffic enrichment mutates durations. Each departure needs its own copy.
+  const candidates = sharedCandidates
+    ? sharedCandidates.map(c => ({ ...c }))
+    : await loadRouteCandidates(req);
   ensure(candidates.length > 0, 'ROUTING_UNAVAILABLE', 'Valhalla returned no candidate routes');
 
   const trafficDurations = await fetchTrafficDurations(candidates, {
@@ -134,14 +154,19 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   // prune near-identical geometries (plan §10.2 step 6)
   const unique = dedupeByIdentity(evaluated);
 
-  // detour budget (plan §9.6 / Appendix A); always keep the engine's fastest (idx 0)
+  // Retain only candidates within the configured detour budget.
   const fastestS = Math.min(...unique.map((e) => e.candidate.durationS));
   const cfg = modeConfig(req.mode);
-  const budgetS = Math.min(cfg.detour.maxExtraMin * 60, cfg.detour.maxFactor * fastestS);
-  const within = unique.filter((e) => e.candidate.durationS <= fastestS + budgetS || e.idx === 0);
-  const usable = within.length >= Math.min(3, unique.length) ? within : unique.slice(0, 3);
+  const usable = unique.filter(e => withinDetourBudget(e.candidate.durationS, fastestS,
+    cfg.detour.maxExtraMin, cfg.detour.maxFactor));
 
   const dtos = usable.map((e) => buildRouteDto(e, usable, req.mode));
+  if (req.mode === 'walk') {
+    await Promise.all(dtos.map(async (dto) => {
+      try { dto.accessibility = await accessibilityEvidence(dto.geometry.coordinates); }
+      catch (err) { log.warn({err}, 'accessibility evidence unavailable'); }
+    }));
+  }
 
   // labelling (plan §11.2)
   const fastestIdx = usable.reduce((best, e, i) => (e.candidate.durationS < usable[best].candidate.durationS ? i : best), 0);
@@ -156,11 +181,16 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
     return u > ub ? i : best;
   }, 0);
 
+  const bestBand = dtos[safestIdx].summary.uncertainty!;
+  const distinct = dtos.length > 1 && dtos[safestIdx].summary.assessmentAvailable &&
+    dtos.every((d, i) => i === safestIdx || (d.summary.assessmentAvailable &&
+      distinguishable(bestBand, d.summary.uncertainty!)));
   const routes: RouteOptionDto[] = dtos.map((dto, i) => ({
     ...dto,
-    label: (i === safestIdx && dto.summary.assessmentAvailable ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
+    label: (i === safestIdx && distinct ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
     summary: {
       ...dto.summary,
+      rankingDistinguishable: distinct,
       tradeOff: buildTradeOff(dto, dtos[fastestIdx], dtos[safestIdx]),
     },
   }));
@@ -270,20 +300,11 @@ function norm(v: number, min: number, max: number): number {
 
 function dedupeByIdentity(evaluated: Evaluated[]): Evaluated[] {
   const kept: Evaluated[] = [];
-  for (const e of evaluated) {
-    const dup = kept.some((k) => sharedEndsRatio(k.candidate.geometry, e.candidate.geometry) > 0.85);
+  for (const e of [...evaluated].sort((a, b) => a.candidate.durationS - b.candidate.durationS)) {
+    const dup = kept.some((k) => routeOverlap(k.candidate.geometry, e.candidate.geometry) > 0.85);
     if (!dup) kept.push(e);
   }
   return kept;
-}
-
-/** fraction of sampled anchor vertices that lie within ~20 m of the other geometry */
-function sharedEndsRatio(a: number[][], b: number[][]): number {
-  const sample = [a[Math.floor(a.length * 0.25)] ?? a[0], a[Math.floor(a.length * 0.75)] ?? a[0]];
-  const hit = sample.filter((p) =>
-    b.some((q) => haversineM([p[1], p[0]], [q[1], q[0]]) < 20),
-  ).length;
-  return hit / sample.length;
 }
 
 function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOptionDto {
@@ -334,9 +355,11 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
       confidence: o.confidence,
       safetyGrade: grade(o.score),
       assessmentAvailable: o.assessmentAvailable,
+      uncertainty: sensitivityBand(o.score, o.confidence, o.assessmentAvailable),
       tradeOff: fastestSum(e, fastest),
     },
     geometry: { type: 'LineString', coordinates: e.candidate.geometry as number[][] },
+    maneuvers: e.candidate.maneuvers,
     indicators: indicatorOutput,
     segments: o.segments.map((seg) => ({
       segId: seg.index + 1,
@@ -352,6 +375,14 @@ function buildRouteDto(e: Evaluated, byIndex: Evaluated[], mode: Mode): RouteOpt
     })),
     warnings: o.warnings,
     explanation: {
+      evidenceCoverage: Object.fromEntries(['lights','shops','activity','community','emergency','cameras'].map(key => {
+        const lengths: Record<string, number> = {};
+        for (const segment of o.segments) {
+          const status = ind(segment,key)?.evidenceStatus ?? 'missing';
+          lengths[status] = (lengths[status] ?? 0) + segment.lengthM;
+        }
+        return [key, Object.fromEntries(Object.entries(lengths).map(([status, length]) => [status, round2(length / totalLen)]))];
+      })),
       baseScore: o.baseScore, riskPenalty: o.riskPenalty, darkPenalty: o.darkPenalty,
       endpointPenalty: o.endpointPenalty, cappedByLowData: o.cappedByLowData,
       strongestSegments: [...o.segments].filter((s) => s.assessmentAvailable).sort((a, b) => b.score - a.score).slice(0, 3).map((s) => s.index + 1),
@@ -429,8 +460,8 @@ function buildDataHealth(routes: Array<RouteOptionDto>, usedTrafficDurations = f
 function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
-  const bucket = `${Math.floor(ist.getTime() / 86400e3)}:${Math.floor((ist.getUTCHours() * 60 + ist.getUTCMinutes()) / 10)}`;
-  return `rec:evidence-v13:${req.mode}:${req.vehicleType ?? 'default'}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
+  const bucket = `${Math.floor(ist.getTime() / 60000)}`;
+  return `rec:evidence-v16:${req.mode}:${req.vehicleType ?? 'default'}:${req.avoidSteps === true}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
 }
 
 /**
