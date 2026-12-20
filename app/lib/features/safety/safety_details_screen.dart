@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/models/models.dart';
 import '../../core/theme/theme.dart';
-import '../../core/utils/warnings.dart';
 import '../../widgets/indicator_bar.dart';
 import '../../widgets/nw_kit.dart';
 import '../../widgets/score_badge.dart';
@@ -192,47 +191,6 @@ class SafetyDetailsScreen extends ConsumerWidget {
                           );
                         }),
                       ],
-                      if (route.warnings.isNotEmpty) ...[
-                        const SizedBox(height: 22),
-                        const NwSectionHeading(
-                          eyebrow: 'WARNINGS',
-                          title: 'Things to know',
-                        ),
-                        const SizedBox(height: 10),
-                        for (final warning in _humanWarnings(route.warnings))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: NwColors.warningSoft,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(
-                                    Icons.warning_amber_rounded,
-                                    size: 16,
-                                    color: NwColors.warning,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      warning,
-                                      style: const TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 12,
-                                        height: 1.45,
-                                        color: NwColors.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
                       const NwSectionHeading(
                         eyebrow: 'PROVENANCE',
                         title: 'Data reliability',
@@ -331,13 +289,7 @@ class SafetyDetailsScreen extends ConsumerWidget {
     );
   }
 
-  static List<String> _humanWarnings(List<String> raw) {
-    final seen = <String>{};
-    for (final warning in raw) {
-      seen.add(humanizeWarning(warning));
-    }
-    return seen.toList();
-  }
+
 }
 
 class _ScoreHero extends StatelessWidget {

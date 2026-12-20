@@ -43,26 +43,20 @@ Map<String, RouteRole> classifyRoutes(List<RouteOption> routes) {
   if (routes.isEmpty) return const {};
 
   RouteOption fastest = routes.first;
-  RouteOption safest = routes.first;
-
   for (final r in routes) {
-    if (r.summary.durationS < fastest.summary.durationS ||
-        (r.summary.durationS == fastest.summary.durationS &&
-            r.label == 'fastest')) {
-      fastest = r;
-    }
-    if (r.summary.safetyScore > safest.summary.safetyScore ||
-        (r.summary.safetyScore == safest.summary.safetyScore &&
-            r.label == 'safest')) {
-      safest = r;
-    }
+    if (r.summary.durationS < fastest.summary.durationS) fastest = r;
   }
-
+  final eligible = routes.where((r) =>
+      r.summary.assessmentAvailable && !r.summary.outsidePreferredDetour).toList();
+  eligible.sort((a, b) => b.summary.safetyScore.compareTo(a.summary.safetyScore));
+  final best = eligible.length >= 2 &&
+      eligible[0].summary.safetyScore > eligible[1].summary.safetyScore
+      ? eligible.first.routeId : null;
   return {
     for (final r in routes)
       r.routeId: RouteRole(
         isFastest: r.routeId == fastest.routeId,
-        isSafest: r.routeId == safest.routeId && r.summary.assessmentAvailable && r.summary.rankingDistinguishable != false,
+        isSafest: r.routeId == best,
       ),
   };
 }

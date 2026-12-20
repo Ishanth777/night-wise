@@ -285,7 +285,7 @@ class NightMapState extends State<NightMap> {
       await controller.addLine(
         LineOptions(
           geometry: geometry,
-          lineColor: highlighted ? '#FFFFFF' : '#000000',
+          lineColor: '#101010',
           lineWidth: highlighted ? 10 : 6.5,
           lineOpacity: highlighted ? 0.92 : 0.7,
           lineJoin: 'round',

@@ -94,9 +94,10 @@ class Geo {
   }
 
   static String safetyHexColor(int score) {
-    if (score >= 70) return '#C6F36A';
-    if (score >= 45) return '#FFFFFF';
-    return '#858585';
+    if (score >= 75) return '#22C55E';
+    if (score >= 55) return '#FACC15';
+    if (score >= 40) return '#FB923C';
+    return '#FF5B5B';
   }
 
   /// Slices [coordinates] ([lng, lat] pairs) between [startM] and [endM]

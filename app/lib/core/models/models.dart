@@ -191,6 +191,7 @@ class RouteSummary {
     this.assessmentAvailable = true,
     this.preferenceRank,
     this.scoreLow, this.scoreHigh, this.rankingDistinguishable,
+    this.outsidePreferredDetour = false,
   });
 
   final int distanceM;
@@ -201,6 +202,7 @@ class RouteSummary {
   final String tradeOff;
   final bool assessmentAvailable;
   final int? preferenceRank;
+  final bool outsidePreferredDetour;
   final int? scoreLow, scoreHigh;
   final bool? rankingDistinguishable;
 
@@ -223,6 +225,12 @@ class RouteSummary {
         safetyGrade: '${j['safetyGrade'] ?? 'poor'}',
         tradeOff: '${j['tradeOff'] ?? ''}',
         assessmentAvailable: j['assessmentAvailable'] != false,
+        outsidePreferredDetour: j['outsidePreferredDetour'] == true,
+        rankingDistinguishable: j['rankingDistinguishable'] as bool?,
+        scoreLow: (j['uncertainty'] as Map?)?['low'] is num
+            ? _i((j['uncertainty'] as Map)['low']) : null,
+        scoreHigh: (j['uncertainty'] as Map?)?['high'] is num
+            ? _i((j['uncertainty'] as Map)['high']) : null,
         preferenceRank:
             j['preferenceRank'] is num ? _i(j['preferenceRank']) : null,
       );

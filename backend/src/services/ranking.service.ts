@@ -46,6 +46,7 @@ export interface RouteOptionDto {
     preferenceUtility?: number;
     uncertainty?: ReturnType<typeof sensitivityBand>;
     rankingDistinguishable?: boolean;
+    outsidePreferredDetour?: boolean;
   };
   geometry: { type: 'LineString'; coordinates: number[][] };
   maneuvers?: ValhallaRouteCandidate['maneuvers'];
@@ -67,12 +68,49 @@ export interface RecommendationPayload {
   meta: { took: number; cache: 'HIT' | 'MISS'; version: string };
 }
 
-export function loadRouteCandidates(req: RecommendRequest): Promise<ValhallaRouteCandidate[]> {
-  return getValhallaAlternates(
-    { lat: req.origin.lat, lon: req.origin.lng },
-    { lat: req.destination.lat, lon: req.destination.lng },
-    { mode: req.mode, vehicleType: req.vehicleType, time: new Date(req.departureTime), avoidSteps: req.avoidSteps },
-  );
+export function alternateWaypoints(from: {lat:number; lng:number}, to: {lat:number; lng:number}) {
+  const scale = Math.cos((from.lat + to.lat) / 2 * Math.PI / 180);
+  const dx = (to.lng - from.lng) * scale, dy = to.lat - from.lat;
+  const length = Math.hypot(dx, dy);
+  if (length < 0.001) return [];
+  const offset = Math.min(0.016, Math.max(0.0025, length * 0.10));
+  return [1, -1, 1.7, -1.7].map(f => ({
+    lat: (from.lat + to.lat) / 2 + dx / length * offset * f,
+    lng: (from.lng + to.lng) / 2 - dy / length * offset * f / scale,
+  }));
+}
+
+export async function loadRouteCandidates(req: RecommendRequest): Promise<ValhallaRouteCandidate[]> {
+  const from = { lat: req.origin.lat, lon: req.origin.lng };
+  const to = { lat: req.destination.lat, lon: req.destination.lng };
+  const opts = { mode: req.mode, vehicleType: req.vehicleType,
+    time: new Date(req.departureTime), avoidSteps: req.avoidSteps };
+  const initial = await getValhallaAlternates(from, to, opts);
+  const env = getEnv();
+  const addDistinct = (kept: ValhallaRouteCandidate[], candidates: ValhallaRouteCandidate[]) => {
+    for (const c of candidates.sort((a,b) => a.durationS - b.durationS)) {
+      if (kept.length >= 3) break;
+      if (!kept.some(k => routeOverlap(k.geometry,c.geometry) > 0.85)) kept.push(c);
+    }
+    return kept;
+  };
+  if (!initial.length) return [];
+  const fastest = Math.min(...initial.map(c => c.durationS));
+  const comparable = (duration: number) => duration <= Math.min(fastest + 15*60, fastest * 1.6);
+  const kept = addDistinct([], initial.filter(c => comparable(c.durationS)));
+  if (kept.length >= 3) return kept;
+  const points = alternateWaypoints(req.origin, req.destination).filter(p =>
+    p.lat >= env.SERVICE_BBOX_S && p.lat <= env.SERVICE_BBOX_N &&
+    p.lng >= env.SERVICE_BBOX_W && p.lng <= env.SERVICE_BBOX_E);
+  // Request real road paths through nearby points. Discard failed or excessive detours.
+  for (let i=0; i<points.length && kept.length < 3; i+=2) {
+    const results = await Promise.allSettled(points.slice(i,i+2).map(p =>
+      getValhallaAlternates(from,to,{...opts,via:{lat:p.lat,lon:p.lng}})));
+    const eligible = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
+      .filter(c => comparable(c.durationS));
+    addDistinct(kept,eligible);
+  }
+  return kept;
 }
 
 // The factor is a maximum total duration multiplier.
@@ -157,8 +195,10 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   // Retain only candidates within the configured detour budget.
   const fastestS = Math.min(...unique.map((e) => e.candidate.durationS));
   const cfg = modeConfig(req.mode);
-  const usable = unique.filter(e => withinDetourBudget(e.candidate.durationS, fastestS,
-    cfg.detour.maxExtraMin, cfg.detour.maxFactor));
+  const preferred = (e: Evaluated) => withinDetourBudget(e.candidate.durationS, fastestS,
+    cfg.detour.maxExtraMin, cfg.detour.maxFactor);
+  const usable = unique.filter(preferred).concat(unique.filter(e => !preferred(e) &&
+    e.candidate.durationS <= Math.min(fastestS + 15*60, fastestS * 1.6))).slice(0, 3);
 
   const dtos = usable.map((e) => buildRouteDto(e, usable, req.mode));
   if (req.mode === 'walk') {
@@ -170,7 +210,7 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
 
   // labelling (plan §11.2)
   const fastestIdx = usable.reduce((best, e, i) => (e.candidate.durationS < usable[best].candidate.durationS ? i : best), 0);
-  const safestIdx = dtos.reduce((best, d, i) => (d.summary.assessmentAvailable &&
+  const safestIdx = dtos.reduce((best, d, i) => (preferred(usable[i]) && d.summary.assessmentAvailable &&
     (!dtos[best].summary.assessmentAvailable || d.summary.safetyScore > dtos[best].summary.safetyScore) ? i : best), 0);
   const slider = req.userPrefs.safetyVsTime;
   const dMin = Math.min(...usable.map((e) => e.candidate.durationS));
@@ -178,20 +218,28 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   const balancedIdx = dtos.reduce((best, d, i) => {
     const u = (slider * d.summary.safetyScore) / 100 - (1 - slider) * norm(usable[i].candidate.durationS, dMin, dMax);
     const ub = (slider * dtos[best].summary.safetyScore) / 100 - (1 - slider) * norm(usable[best].candidate.durationS, dMin, dMax);
-    return u > ub ? i : best;
+    return preferred(usable[i]) && u > ub ? i : best;
   }, 0);
 
   const bestBand = dtos[safestIdx].summary.uncertainty!;
   const distinct = dtos.length > 1 && dtos[safestIdx].summary.assessmentAvailable &&
     dtos.every((d, i) => i === safestIdx || (d.summary.assessmentAvailable &&
       distinguishable(bestBand, d.summary.uncertainty!)));
+  // Rank the observed estimates even when sensitivity bands overlap.
+  // A unique higher score identifies a comparison choice, not proven safety.
+  const highestIsUnique = dtos[safestIdx].summary.assessmentAvailable === true &&
+    dtos.filter((d, i) => preferred(usable[i]) && d.summary.assessmentAvailable &&
+      d.summary.safetyScore === dtos[safestIdx].summary.safetyScore).length === 1 &&
+    dtos.some((d, i) => i !== safestIdx && preferred(usable[i]) && d.summary.assessmentAvailable);
   const routes: RouteOptionDto[] = dtos.map((dto, i) => ({
     ...dto,
-    label: (i === safestIdx && distinct ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
+    label: (i === safestIdx && highestIsUnique ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
     summary: {
       ...dto.summary,
       rankingDistinguishable: distinct,
-      tradeOff: buildTradeOff(dto, dtos[fastestIdx], dtos[safestIdx]),
+      outsidePreferredDetour: !preferred(usable[i]),
+      tradeOff: !preferred(usable[i]) ? 'Longer alternative - outside your preferred detour limit'
+        : buildTradeOff(dto, dtos[fastestIdx], dtos[safestIdx], highestIsUnique),
     },
   }));
   // Preference utility is separate from the environmental assessment.
@@ -409,7 +457,7 @@ function fastestSum(e: Evaluated, fastest: Evaluated): string {
   return `+${Math.round(extraS / 60)} min vs fastest`;
 }
 
-function buildTradeOff(dto: RouteOptionDto, fastest: RouteOptionDto, safest: RouteOptionDto): string {
+function buildTradeOff(dto: RouteOptionDto, fastest: RouteOptionDto, safest: RouteOptionDto, distinct: boolean): string {
   const extra = Math.max(0, dto.summary.durationS - fastest.summary.durationS);
   const delta = dto.summary.safetyScore - fastest.summary.safetyScore;
   let text = '';
@@ -418,7 +466,7 @@ function buildTradeOff(dto: RouteOptionDto, fastest: RouteOptionDto, safest: Rou
     text += text ? ', ' : '';
     text += `${delta > 0 ? '+' : ''}${delta} night activity points vs fastest`;
   }
-  if (dto === safest) text += text ? ' — safest option' : 'safest option';
+  if (dto === safest && distinct) text += text ? ' — highest activity estimate' : 'highest activity estimate';
   if (!text) text = dto === fastest ? 'fastest option' : 'balanced option';
   return text;
 }
@@ -461,7 +509,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 60000)}`;
-  return `rec:evidence-v16:${req.mode}:${req.vehicleType ?? 'default'}:${req.avoidSteps === true}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
+  return `rec:evidence-v19:${req.mode}:${req.vehicleType ?? 'default'}:${req.avoidSteps === true}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
 }
 
 /**

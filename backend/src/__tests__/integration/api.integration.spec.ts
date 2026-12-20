@@ -149,7 +149,8 @@ describe.skipIf(!RUN)('NightWise API integration', () => {
 
     const data = res.body.data;
     expect(data.mode).toBe('walk');
-    expect(data.routes.length).toBeGreaterThanOrEqual(1);
+    expect(data.routes.length).toBeGreaterThanOrEqual(2);
+    expect(data.routes.length).toBeLessThanOrEqual(3);
     expect(data.routes[0].accessibility?.total).toBeGreaterThan(0);
     expect(data.routes[0].accessibility.wheelchairYes).toBeGreaterThanOrEqual(0);
     expect(data.routes[0].accessibility.wheelchairUnknown).toBeGreaterThanOrEqual(0);

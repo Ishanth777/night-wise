@@ -52,16 +52,16 @@ const breakerSingleton = (() => {
 export async function getValhallaAlternates(
   from: ValhallaLocation,
   to: ValhallaLocation,
-  opts: { mode: 'walk' | 'vehicle'; vehicleType?: 'car' | 'two_wheeler' | null; time?: Date; avoidSteps?: boolean },
+  opts: { mode: 'walk' | 'vehicle'; vehicleType?: 'car' | 'two_wheeler' | null; time?: Date; avoidSteps?: boolean; via?: ValhallaLocation },
 ): Promise<ValhallaRouteCandidate[]> {
   // vehicleType: plan maps two-wheeler to bicycle-ish motorbike costing; MVP: auto for both
   const costing = opts.mode === 'walk'
     ? 'pedestrian'
     : 'auto';
   const payload: Record<string, unknown> = {
-    locations: [from, to],
+    locations: opts.via ? [from, { ...opts.via, type: 'through' }, to] : [from, to],
     costing,
-    alternates: 3,
+    alternates: opts.via ? 0 : 3,
     language: 'en-IN',
     units: 'kilometers',
     costing_options: {

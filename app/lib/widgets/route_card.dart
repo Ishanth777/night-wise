@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/models/models.dart';
 import '../core/theme/theme.dart';
 import '../core/utils/route_classification.dart';
-import '../core/utils/warnings.dart';
 import 'nw_kit.dart';
 import 'score_badge.dart';
 
@@ -38,13 +37,11 @@ class RouteCard extends StatelessWidget {
           isFastest: route.label == 'fastest',
           isSafest: route.label == 'safest',
         );
-    final borderColor = selected
-        ? (effectiveRole.isSafest
-            ? NwColors.safest
-            : effectiveRole.isFastest
-                ? NwColors.fastest
-                : NwColors.ink)
-        : NwColors.line;
+    final borderColor = effectiveRole.isSafest
+        ? NwColors.safest
+        : selected
+            ? (effectiveRole.isFastest ? NwColors.fastest : NwColors.ink)
+            : NwColors.line;
     final indicatorColor = effectiveRole.isSafest
         ? NwColors.safest
         : effectiveRole.isFastest
@@ -72,7 +69,7 @@ class RouteCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(NwRadii.card),
               border: Border.all(
                 color: borderColor,
-                width: selected ? 1.5 : 1.0,
+                width: selected || effectiveRole.isSafest ? 1.5 : 1.0,
               ),
             ),
             child: Column(
@@ -81,8 +78,8 @@ class RouteCard extends StatelessWidget {
                 if (summary.scoreLow != null && summary.assessmentAvailable) ...[
                   Text('Evidence sensitivity: ${summary.scoreLow}–${summary.scoreHigh} / 100',
                     style: const TextStyle(color: NwColors.textMuted, fontSize: 12)),
-                  if (summary.rankingDistinguishable == false)
-                    const Text('Available evidence does not clearly separate these routes.',
+                  if (summary.rankingDistinguishable == false && effectiveRole.isSafest)
+                    const Text('Highest estimate · evidence ranges overlap.',
                       style: TextStyle(color: NwColors.textMuted, fontSize: 12)),
                   const SizedBox(height: 8),
                 ],
@@ -111,7 +108,7 @@ class RouteCard extends StatelessWidget {
                                 ),
                               if (effectiveRole.isSafest)
                                 const _LabelTag(
-                                  label: 'SAFEST',
+                                  label: 'SAFEST ESTIMATE',
                                   kind: _TagKind.safest,
                                 ),
                               if (effectiveRole.isFastest)
@@ -198,6 +195,9 @@ class RouteCard extends StatelessWidget {
                     ],
                   ],
                 ),
+                if (summary.outsidePreferredDetour)
+                  const Text('Longer than your preferred detour',
+                    style: TextStyle(color: NwColors.textMuted, fontSize: 12)),
                 if (!compact && summary.tradeOff.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -210,32 +210,13 @@ class RouteCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (!compact &&
-                    (limitedLight || route.warnings.isNotEmpty)) ...[
+                if (!compact && limitedLight) ...[
                   const SizedBox(height: 11),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (limitedLight)
-                        StatusChip(
-                          label: 'lighting not field-verified',
-                          icon: Icons.nightlight_round,
-                          color: selected
-                              ? NwColors.onDarkMuted
-                              : NwColors.textMuted,
-                          background:
-                              selected ? Colors.transparent : NwColors.canvas,
-                        ),
-                      if (limitedLight && route.warnings.isNotEmpty)
-                        const SizedBox(height: 6),
-                      if (route.warnings.isNotEmpty)
-                        NwDataNote(
-                          text: humanizeWarning(route.warnings.first),
-                          icon: Icons.info_outline_rounded,
-                          color: NwColors.textMuted,
-                          background: NwColors.canvas,
-                        ),
-                    ],
+                  StatusChip(
+                    label: 'lighting not field-verified',
+                    icon: Icons.nightlight_round,
+                    color: NwColors.textMuted,
+                    background: NwColors.canvas,
                   ),
                 ],
               ],

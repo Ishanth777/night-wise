@@ -129,7 +129,7 @@
         source: 'nw-routes-selected',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': '#ffffff',
+          'line-color': '#101010',
           'line-width': 11,
           'line-opacity': 0.92,
         },
