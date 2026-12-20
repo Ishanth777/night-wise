@@ -210,7 +210,7 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
 
   // labelling (plan §11.2)
   const fastestIdx = usable.reduce((best, e, i) => (e.candidate.durationS < usable[best].candidate.durationS ? i : best), 0);
-  const safestIdx = dtos.reduce((best, d, i) => (preferred(usable[i]) && d.summary.assessmentAvailable &&
+  const safestIdx = dtos.reduce((best, d, i) => (d.summary.assessmentAvailable &&
     (!dtos[best].summary.assessmentAvailable || d.summary.safetyScore > dtos[best].summary.safetyScore) ? i : best), 0);
   const slider = req.userPrefs.safetyVsTime;
   const dMin = Math.min(...usable.map((e) => e.candidate.durationS));
@@ -228,9 +228,9 @@ export async function recommend(req: RecommendRequest, userId: string | null = n
   // Rank the observed estimates even when sensitivity bands overlap.
   // A unique higher score identifies a comparison choice, not proven safety.
   const highestIsUnique = dtos[safestIdx].summary.assessmentAvailable === true &&
-    dtos.filter((d, i) => preferred(usable[i]) && d.summary.assessmentAvailable &&
+    dtos.filter((d) => d.summary.assessmentAvailable &&
       d.summary.safetyScore === dtos[safestIdx].summary.safetyScore).length === 1 &&
-    dtos.some((d, i) => i !== safestIdx && preferred(usable[i]) && d.summary.assessmentAvailable);
+    dtos.some((d, i) => i !== safestIdx && d.summary.assessmentAvailable);
   const routes: RouteOptionDto[] = dtos.map((dto, i) => ({
     ...dto,
     label: (i === safestIdx && highestIsUnique ? 'safest' : i === fastestIdx ? 'fastest' : i === balancedIdx ? 'balanced' : 'alternative') as RouteOptionDto['label'],
@@ -509,7 +509,7 @@ function recCacheKey(req: RecommendRequest, at: Date): string {
   const round = (p: { lat: number; lng: number }) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
   const ist = new Date(at.getTime() + 5.5 * 3600e3);
   const bucket = `${Math.floor(ist.getTime() / 60000)}`;
-  return `rec:evidence-v19:${req.mode}:${req.vehicleType ?? 'default'}:${req.avoidSteps === true}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
+  return `rec:evidence-v20:${req.mode}:${req.vehicleType ?? 'default'}:${req.avoidSteps === true}:${round(req.origin)}:${round(req.destination)}:${bucket}:${req.userPrefs.safetyVsTime}:${JSON.stringify(req.userPrefs.priorities ?? null)}`;
 }
 
 /**

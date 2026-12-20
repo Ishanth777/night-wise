@@ -47,7 +47,7 @@ Map<String, RouteRole> classifyRoutes(List<RouteOption> routes) {
     if (r.summary.durationS < fastest.summary.durationS) fastest = r;
   }
   final eligible = routes.where((r) =>
-      r.summary.assessmentAvailable && !r.summary.outsidePreferredDetour).toList();
+      r.summary.assessmentAvailable).toList();
   eligible.sort((a, b) => b.summary.safetyScore.compareTo(a.summary.safetyScore));
   final best = eligible.length >= 2 &&
       eligible[0].summary.safetyScore > eligible[1].summary.safetyScore

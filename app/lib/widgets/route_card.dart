@@ -198,7 +198,7 @@ class RouteCard extends StatelessWidget {
                 if (summary.outsidePreferredDetour)
                   const Text('Longer than your preferred detour',
                     style: TextStyle(color: NwColors.textMuted, fontSize: 12)),
-                if (!compact && summary.tradeOff.isNotEmpty) ...[
+                if (!compact && !summary.outsidePreferredDetour && summary.tradeOff.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
                     summary.tradeOff,
